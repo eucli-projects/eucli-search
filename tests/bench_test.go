@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"eucli-cli-base/internal/guide"
+	"eucli-search/internal/guide"
 )
 
 func BenchmarkConfigShowJSON(b *testing.B) {

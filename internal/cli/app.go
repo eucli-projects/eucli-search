@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	eucliclibase "eucli-cli-base"
-	"eucli-cli-base/internal/datadir"
-	"eucli-cli-base/internal/exitcode"
-	"eucli-cli-base/internal/store"
+	euclisearch "eucli-search"
+	"eucli-search/internal/cooldown"
+	"eucli-search/internal/datadir"
+	"eucli-search/internal/exitcode"
+	"eucli-search/internal/pluginmgr"
+	"eucli-search/internal/store"
 )
 
 type appContext struct {
@@ -68,22 +70,31 @@ func (a *appContext) execute(args []string) error {
 	sub := strings.ToLower(rest[0])
 	subArgs := rest[1:]
 	switch sub {
-	case "help":
-		return a.cmdHelp(subArgs)
-	case "version":
-		return a.cmdVersion(subArgs)
-	case "guide":
-		return a.cmdGuide(subArgs)
+	case "search":
+		return a.cmdSearch(subArgs)
+	case "extract":
+		return a.cmdExtract(subArgs)
+	case "plugin":
+		return a.cmdPlugin(subArgs)
+	case "cooldown":
+		return a.cmdCooldown(subArgs)
+	case "doctor":
+		return a.cmdDoctor(subArgs)
+	case "modes":
+		return a.cmdModes(subArgs)
 	case "config":
 		return a.cmdConfig(subArgs)
+	case "guide":
+		return a.cmdGuide(subArgs)
+	case "version":
+		return a.cmdVersion(subArgs)
+	case "help":
+		return a.cmdHelp(subArgs)
 	default:
 		return exitcode.InvalidArg(fmt.Sprintf("未知子命令 %q（使用 --help 查看可用子命令）", rest[0]))
 	}
 }
 
-// parseRootFlags consumes global flags strictly BEFORE the first subcommand token (or `--`).
-// Subcommand flags (and common flags placed after the subcommand) are parsed by each subcommand
-// so value-taking subcommand options like `--note -h` or `--note --json` are never stolen.
 func (a *appContext) parseRootFlags(args []string) ([]string, bool, bool, error) {
 	showHelp := false
 	showVersion := false
@@ -119,7 +130,6 @@ func (a *appContext) parseRootFlags(args []string) ([]string, bool, bool, error)
 	return nil, showHelp, showVersion, nil
 }
 
-// consumeCommonFlag handles `--json`, `--data-dir`, and `-h`/`--help` inside any flag loop.
 func (a *appContext) consumeCommonFlag(args []string, idx *int, name, inline string, hasInline bool) (bool, bool, error) {
 	switch name {
 	case "-h", "--help":
@@ -200,7 +210,7 @@ func (a *appContext) cmdVersion(args []string) error {
 		}
 		return exitcode.InvalidArg(fmt.Sprintf("version 不支持多余参数 %q", arg))
 	}
-	ver := eucliclibase.Version()
+	ver := euclisearch.Version()
 	if a.jsonMode {
 		return a.writeJSON(map[string]any{"version": ver})
 	}
@@ -214,6 +224,16 @@ func (a *appContext) openStore() (*store.Store, datadir.Resolved, error) {
 		return nil, datadir.Resolved{}, err
 	}
 	return store.New(resolved), resolved, nil
+}
+
+func (a *appContext) openRuntime() (*store.Store, *pluginmgr.Manager, *cooldown.Store, datadir.Resolved, error) {
+	st, resolved, err := a.openStore()
+	if err != nil {
+		return nil, nil, nil, datadir.Resolved{}, err
+	}
+	mgr := pluginmgr.New(resolved, euclisearch.Version(), nil)
+	cd := cooldown.New(resolved)
+	return st, mgr, cd, resolved, nil
 }
 
 func (a *appContext) writeJSON(data any) error {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"eucli-cli-base/internal/datadir"
-	"eucli-cli-base/internal/store"
+	"eucli-search/internal/datadir"
+	"eucli-search/internal/store"
 )
 
 var highRiskNotes = []string{

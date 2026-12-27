@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 var timeoutBaselineNotice = toolutil.BaselineNoticeSpec{

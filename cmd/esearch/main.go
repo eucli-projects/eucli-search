@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"eucli-cli-base/internal/cli"
+	"eucli-search/internal/cli"
 )
 
 func main() {

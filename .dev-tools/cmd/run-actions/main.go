@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"eucli-cli-base-devtools/common/actionrunner"
+	"eucli-search-devtools/common/actionrunner"
 )
 
 func main() {

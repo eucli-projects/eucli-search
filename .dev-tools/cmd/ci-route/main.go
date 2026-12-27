@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"eucli-cli-base-devtools/common/ciroute"
+	"eucli-search-devtools/common/ciroute"
 )
 
 func main() {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 func TestVerifyStaticLintHelp(t *testing.T) {
@@ -55,10 +55,10 @@ func TestNegativeProofForbidigoAndDepguard(t *testing.T) {
 		tmp := t.TempDir()
 		_ = os.MkdirAll(filepath.Join(tmp, "cmd", "a"), 0o755)
 		_ = os.MkdirAll(filepath.Join(tmp, "cmd", "b"), 0o755)
-		_ = os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module eucli-cli-base-devtools\n\ngo 1.24\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module eucli-search-devtools\n\ngo 1.24\n"), 0o644)
 		_ = os.WriteFile(filepath.Join(tmp, ".golangci.yml"), cfgBytes, 0o644)
 		_ = os.WriteFile(filepath.Join(tmp, "cmd", "b", "b.go"), []byte("package b\n\nfunc Ping() {}\n"), 0o644)
-		_ = os.WriteFile(filepath.Join(tmp, "cmd", "a", "main.go"), []byte("package main\n\nimport \"eucli-cli-base-devtools/cmd/b\"\n\nfunc main() { b.Ping() }\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(tmp, "cmd", "a", "main.go"), []byte("package main\n\nimport \"eucli-search-devtools/cmd/b\"\n\nfunc main() { b.Ping() }\n"), 0o644)
 
 		var out, errBuf bytes.Buffer
 		if code := run([]string{"--root", tmp}, &out, &errBuf); code == 0 {

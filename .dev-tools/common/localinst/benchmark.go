@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 // BenchmarkOptions configures warmup + multi-round percentile benchmark verification.

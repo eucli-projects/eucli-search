@@ -1,3 +1,3 @@
-module eucli-cli-base
+module eucli-search
 
 go 1.24

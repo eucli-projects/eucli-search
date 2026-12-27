@@ -55,7 +55,7 @@ func TestCheckTemplateManifestValidCases(t *testing.T) {
 		write(t, root, "eucli-templates.json", `{
   "schemaVersion": 1,
   "self": {
-    "name": "eucli-cli-base",
+    "name": "eucli-search",
     "version": "1.2.0"
   },
   "templates": {
@@ -201,7 +201,7 @@ func TestCheckTemplateManifestRejectsInvalidCases(t *testing.T) {
 		{
 			name: "template repo version.json mismatch with self.version",
 			setup: func(t *testing.T, root string) {
-				write(t, root, "eucli-templates.json", `{"schemaVersion":1,"self":{"name":"eucli-cli-base","version":"0.2.0"},"templates":{"eucli-repo-base":"0.1.0"}}`)
+				write(t, root, "eucli-templates.json", `{"schemaVersion":1,"self":{"name":"eucli-search","version":"0.2.0"},"templates":{"eucli-repo-base":"0.1.0"}}`)
 				write(t, root, "CHANGELOG.md", "# Changelog\n\n## [0.2.0]\n")
 				write(t, root, "version.json", `{"version":"0.1.0"}`)
 			},

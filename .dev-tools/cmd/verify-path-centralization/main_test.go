@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 func TestVerifyPathCentralizationPlaceholder(t *testing.T) {

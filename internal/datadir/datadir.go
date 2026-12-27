@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"eucli-cli-base/internal/exitcode"
-	"eucli-cli-base/internal/identity"
+	"eucli-search/internal/exitcode"
+	"eucli-search/internal/identity"
 )
 
 const (
@@ -29,8 +29,8 @@ type Resolved struct {
 
 // Resolve selects the active data directory strictly by precedence:
 // 1. --data-dir (explicit empty or file path fails fast, never falls back)
-// 2. EUCLI_CLI_DATA_DIR (explicitly set empty or file path fails fast, never falls back)
-// 3. <exeDir>/eucli-cli-data (portable default, zero CWD dependency)
+// 2. ESEARCH_DATA_DIR (explicitly set empty or file path fails fast, never falls back)
+// 3. <exeDir>/esearch-data (portable default, zero CWD dependency)
 func Resolve(flagProvided bool, flagValue string) (Resolved, error) {
 	if flagProvided {
 		cleaned, err := normalizeExplicit(flagValue, "--data-dir")

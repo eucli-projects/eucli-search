@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"eucli-cli-base/internal/datadir"
-	"eucli-cli-base/internal/exitcode"
-	"eucli-cli-base/internal/identity"
+	"eucli-search/internal/datadir"
+	"eucli-search/internal/exitcode"
+	"eucli-search/internal/identity"
 )
 
 func TestCorruptConfigFailsFastWithoutFallback(t *testing.T) {

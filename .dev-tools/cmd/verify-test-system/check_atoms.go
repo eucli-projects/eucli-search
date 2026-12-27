@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 func checkAtomsAndNegativeProofs(absRoot string) []toolutil.Finding {

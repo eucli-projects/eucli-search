@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	eucliclibase "eucli-cli-base"
-	"eucli-cli-base/internal/exitcode"
+	euclisearch "eucli-search"
+	"eucli-search/internal/exitcode"
 )
 
 // Topic describes one embedded offline guide chapter (single source of truth in docs/*.md).
@@ -20,17 +20,24 @@ type Topic struct {
 var catalog = []Topic{
 	{
 		Name:    "overview",
-		Title:   "体系概览与七项 CLI 契约",
-		Summary: "独立单体边界、帮助与指南分职、便携配置、双模输出、防转义通道与写操作保护",
-		When:    "首次接触本 CLI 或理解整体设计原则时",
+		Title:   "体系概览与核心契约",
+		Summary: "零内置供应商定位、权威模式表、并发融合与故障转移、便携配置与双模输出",
+		When:    "首次接触 esearch 或理解整体架构边界时",
 		Path:    "docs/overview.md",
 	},
 	{
 		Name:    "usage",
-		Title:   "配置、输出与安全写操作",
-		Summary: "便携数据目录优先级、JSON 统一信封、语义退出码、--*-file/stdin 与乐观锁预演",
-		When:    "接入自动化脚本或扩展读写子命令时",
+		Title:   "配置、搜索与安全写操作",
+		Summary: "便携数据目录优先级、JSON 统一信封、语义退出码、多 Key 轮换与冷却管理",
+		When:    "接入 AI Agent、脚本编排或配置供应商凭据时",
 		Path:    "docs/usage.md",
+	},
+	{
+		Name:    "protocol",
+		Title:   "双模供应商插件协议（v1）",
+		Summary: "declarative 声明式规范、executable stdio NDJSON 协议与静态商店索引安全契约",
+		When:    "编写、调试或打包外部搜索供应商插件时",
+		Path:    "docs/plugin-protocol.md",
 	},
 }
 
@@ -46,7 +53,7 @@ func Read(name string) (Topic, string, error) {
 	key := strings.ToLower(strings.TrimSpace(name))
 	for _, t := range catalog {
 		if t.Name == key {
-			raw, err := eucliclibase.DocsFS.ReadFile(t.Path)
+			raw, err := euclisearch.DocsFS.ReadFile(t.Path)
 			if err != nil {
 				return Topic{}, "", exitcode.InternalErr(fmt.Sprintf("读取内嵌指南 %q 失败", key), err)
 			}
@@ -67,7 +74,7 @@ func Read(name string) (Topic, string, error) {
 func ReadAll() (string, error) {
 	var b strings.Builder
 	for i, t := range catalog {
-		raw, err := eucliclibase.DocsFS.ReadFile(t.Path)
+		raw, err := euclisearch.DocsFS.ReadFile(t.Path)
 		if err != nil {
 			return "", exitcode.InternalErr(fmt.Sprintf("读取内嵌指南 %q 失败", t.Name), err)
 		}

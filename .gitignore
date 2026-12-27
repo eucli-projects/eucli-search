@@ -15,7 +15,7 @@ dist/
 *.out
 coverage.*
 
-# === Overlay (eucli-cli-base): CLI 构建产物与便携运行数据目录 ===
-/eucli-cli.exe
+# === Overlay (eucli-search): CLI 构建产物与便携运行数据目录 ===
+/esearch.exe
 /eucli-cli
-eucli-cli-data/
+esearch-data/
