@@ -282,3 +282,52 @@ func TestContractFlagSafetyEdgeCases(t *testing.T) {
 		t.Fatalf("expected exit 0 for `help help`, got %d", code)
 	}
 }
+
+func TestContractSearchUnavailableEmitsSingleValidJSONEnvelope(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "empty-plugins-data")
+	code, out, _ := runCLI([]string{"--data-dir", dataDir, "--json", "search", "hello world"}, "")
+	if code != exitcode.SourceFailed {
+		t.Fatalf("expected exit %d when no provider available, got %d (%s)", exitcode.SourceFailed, code, out)
+	}
+	var env jsonEnvelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("unavailable search in --json mode MUST emit exactly one valid JSON object, got err=%v raw:\n%s", err, out)
+	}
+	if env.OK || env.Error == nil || env.Error.Code != "ALL_PROVIDERS_UNAVAILABLE" {
+		t.Fatalf("expected ok=false with ALL_PROVIDERS_UNAVAILABLE, got %+v", env)
+	}
+}
+
+func TestContractModesJSONReportsMillisecondsAndEmptySlice(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "modes-data")
+	code, out, errOut := runCLI([]string{"--data-dir", dataDir, "--json", "modes"}, "")
+	if code != exitcode.OK {
+		t.Fatalf("modes --json failed: code=%d err=%q", code, errOut)
+	}
+	var parsed struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Modes []struct {
+				Mode            string   `json:"mode"`
+				AttemptBudgetMs int64    `json:"attemptBudgetMs"`
+				DeadlineMs      int64    `json:"deadlineMs"`
+				StragglerCapMs  int64    `json:"stragglerCapMs"`
+				Providers       []string `json:"providers"`
+			} `json:"modes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil || !parsed.OK || len(parsed.Data.Modes) == 0 {
+		t.Fatalf("failed to decode modes JSON: err=%v raw=%s", err, out)
+	}
+	for _, m := range parsed.Data.Modes {
+		if m.AttemptBudgetMs <= 0 || m.AttemptBudgetMs > 600000 {
+			t.Fatalf("mode %q attemptBudgetMs must be in milliseconds (not nanoseconds), got %d", m.Mode, m.AttemptBudgetMs)
+		}
+		if m.DeadlineMs <= 0 || m.DeadlineMs > 600000 {
+			t.Fatalf("mode %q deadlineMs must be in milliseconds (not nanoseconds), got %d", m.Mode, m.DeadlineMs)
+		}
+		if m.Providers == nil {
+			t.Fatalf("mode %q providers must serialize as [] instead of null", m.Mode)
+		}
+	}
+}

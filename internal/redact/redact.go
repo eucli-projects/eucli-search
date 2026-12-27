@@ -1,28 +1,39 @@
 package redact
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 const maskedPlaceholder = "[REDACTED]"
 
-// Redactor scrubs all configured secret tokens from arbitrary text and errors.
+// Redactor scrubs all configured secret tokens (raw and URL-escaped forms) from arbitrary text and errors.
 type Redactor struct {
 	secrets []string
 }
 
-// New builds a Redactor that masks every non-empty secret (longest first to avoid partial leaks).
+// New builds a Redactor that masks every non-empty secret and its URL-encoded variants (longest first).
 func New(secrets ...string) *Redactor {
-	seen := make(map[string]struct{}, len(secrets))
-	cleaned := make([]string, 0, len(secrets))
+	seen := make(map[string]struct{}, len(secrets)*2)
+	cleaned := make([]string, 0, len(secrets)*2)
+	add := func(candidate string) {
+		if len(candidate) < 4 {
+			return
+		}
+		if _, dup := seen[candidate]; dup {
+			return
+		}
+		seen[candidate] = struct{}{}
+		cleaned = append(cleaned, candidate)
+	}
 	for _, raw := range secrets {
 		s := strings.TrimSpace(raw)
 		if len(s) < 4 {
 			continue
 		}
-		if _, dup := seen[s]; dup {
-			continue
-		}
-		seen[s] = struct{}{}
-		cleaned = append(cleaned, s)
+		add(s)
+		add(url.QueryEscape(s))
+		add(url.PathEscape(s))
 	}
 	sortByLengthDesc(cleaned)
 	return &Redactor{secrets: cleaned}

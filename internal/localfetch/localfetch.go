@@ -148,15 +148,6 @@ func buildHTTPClient(allowPrivate bool) *http.Client {
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if !allowPrivate {
-				host, _, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				if err := guardHostAddresses(ctx, host); err != nil {
-					return nil, err
-				}
-			}
 			return dialer.DialContext(ctx, network, addr)
 		},
 	}
@@ -175,14 +166,11 @@ func buildHTTPClient(allowPrivate bool) *http.Client {
 }
 
 func guardHostAddresses(ctx context.Context, host string) error {
-	clean := strings.TrimSpace(strings.ToLower(host))
-	if clean == "localhost" || strings.HasSuffix(clean, ".localhost") {
-		return fmt.Errorf("默认拦截本地回环地址 %q（如需访问请显式传入 --allow-private-network）", host)
+	if err := guardLiteralHost(host); err != nil {
+		return err
 	}
-	if addr, err := netip.ParseAddr(clean); err == nil {
-		if isBlockedIP(addr) {
-			return fmt.Errorf("默认拦截私有/保留网段地址 %q（如需访问请显式传入 --allow-private-network）", host)
-		}
+	clean := strings.TrimSpace(strings.ToLower(host))
+	if _, err := netip.ParseAddr(clean); err == nil {
 		return nil
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", clean)
@@ -190,14 +178,45 @@ func guardHostAddresses(ctx context.Context, host string) error {
 		return fmt.Errorf("无法解析主机 %q: %w", host, err)
 	}
 	for _, ip := range ips {
-		if isBlockedIP(ip) {
-			return fmt.Errorf("主机 %q 解析到私有/保留地址 %s，已由私有网络守卫拦截", host, ip.String())
+		if err := guardResolvedIP(host, ip.String()); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func isBlockedIP(ip netip.Addr) bool {
+func guardLiteralHost(host string) error {
+	clean := strings.TrimRight(strings.TrimSpace(strings.ToLower(host)), ".")
+	if clean == "" {
+		return fmt.Errorf("主机名不能为空")
+	}
+	if addr, err := netip.ParseAddr(clean); err == nil {
+		if isBlockedLiteralIP(addr) {
+			return fmt.Errorf("默认拦截私有/保留网段地址 %q（如需访问请显式传入 --allow-private-network）", host)
+		}
+		return nil
+	}
+	if clean == "localhost" || strings.HasSuffix(clean, ".localhost") ||
+		strings.HasSuffix(clean, ".local") || strings.HasSuffix(clean, ".internal") ||
+		strings.HasSuffix(clean, ".lan") || !strings.Contains(clean, ".") {
+		return fmt.Errorf("默认拦截本机或内网域名 %q（如需访问请显式传入 --allow-private-network）", host)
+	}
+	return nil
+}
+
+func guardResolvedIP(host, rawIP string) error {
+	addr, err := netip.ParseAddr(strings.TrimSpace(rawIP))
+	if err != nil {
+		return fmt.Errorf("无法解析 IP %q: %w", rawIP, err)
+	}
+	u := addr.Unmap()
+	if u.IsLoopback() || u.IsLinkLocalUnicast() || u.IsLinkLocalMulticast() || u.IsUnspecified() || u.IsMulticast() {
+		return fmt.Errorf("主机 %q 解析到高危本机/链路本地地址 %s，已由私有网络守卫拦截", host, u.String())
+	}
+	return nil
+}
+
+func isBlockedLiteralIP(ip netip.Addr) bool {
 	u := ip.Unmap()
 	return u.IsLoopback() || u.IsPrivate() || u.IsLinkLocalUnicast() || u.IsLinkLocalMulticast() || u.IsUnspecified() || u.IsMulticast()
 }

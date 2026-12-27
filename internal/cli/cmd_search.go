@@ -144,13 +144,14 @@ func (a *appContext) runQueryCommand(rest []string, isExtract bool) error {
 		if parsed.compact {
 			payload = compactRunResponse(resp)
 		}
-		if err := a.writeJSON(payload); err != nil {
-			return err
+		if resp.Status == engine.StatusUnavailable {
+			return exitcode.SourceErr("ALL_PROVIDERS_UNAVAILABLE", "未能从任何可用供应商获得结果", nil).
+				WithDetail("result", payload)
 		}
-	} else {
-		renderRunResponseText(a.stdout, resp, parsed.compact)
+		return a.writeJSON(payload)
 	}
 
+	renderRunResponseText(a.stdout, resp, parsed.compact)
 	if resp.Status == engine.StatusUnavailable {
 		return exitcode.SourceErr("ALL_PROVIDERS_UNAVAILABLE", "未能从任何可用供应商获得结果", nil)
 	}

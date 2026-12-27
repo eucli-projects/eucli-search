@@ -69,14 +69,16 @@ const (
 )
 
 // ModeSpec is the single source of truth for every concrete execution mode.
+// Duration fields carry json:"-" because time.Duration marshals as nanoseconds;
+// wire/CLI layers must serialize explicit .Milliseconds() values instead.
 type ModeSpec struct {
 	Mode           Mode          `json:"mode"`
 	Input          InputKind     `json:"input"`
 	DefaultMerge   MergeStrategy `json:"defaultMerge"`
 	DefaultSources int           `json:"defaultSources"`
-	AttemptBudget  time.Duration `json:"attemptBudgetMs"`
-	Deadline       time.Duration `json:"deadlineMs"`
-	StragglerCap   time.Duration `json:"stragglerCapMs"`
+	AttemptBudget  time.Duration `json:"-"`
+	Deadline       time.Duration `json:"-"`
+	StragglerCap   time.Duration `json:"-"`
 	AutoEligible   bool          `json:"autoEligible"`
 	Description    string        `json:"description"`
 	WhenToUse      string        `json:"whenToUse"`

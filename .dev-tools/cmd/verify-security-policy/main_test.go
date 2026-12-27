@@ -3,31 +3,32 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	"eucli-search-devtools/common/toolutil"
 )
 
-func TestVerifySecurityPolicyPlaceholder(t *testing.T) {
+func TestVerifySecurityPolicyPassesOnRealRepo(t *testing.T) {
+	repoRoot := filepath.Join("..", "..", "..")
+
 	var stdout, stderr bytes.Buffer
-	if code := run(nil, &stdout, &stderr); code != 0 {
-		t.Fatalf("expected exit 0, got %d (stderr=%q)", code, stderr.String())
+	if code := run([]string{"--root", repoRoot}, &stdout, &stderr); code != 0 {
+		t.Fatalf("expected exit 0, got %d\nstdout=%s\nstderr=%s", code, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "[verify-security-policy] 未实现（占位）：安全策略判定验证") {
+	if !strings.Contains(stdout.String(), "[verify-security-policy] PASS") {
 		t.Fatalf("unexpected human output:\n%s", stdout.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"--json"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("expected --json exit 0, got %d (stderr=%q)", code, stderr.String())
+	if code := run([]string{"--root", repoRoot, "--json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("expected --json exit 0, got %d\nstderr=%s", code, stderr.String())
 	}
-	var rep toolutil.PlaceholderReport
+	var rep securityPolicyReport
 	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, stdout.String())
 	}
-	if rep.Name != "verify-security-policy" || rep.Status != "unimplemented" {
+	if rep.Name != "verify-security-policy" || rep.Status != "passed" || !rep.Passed {
 		t.Fatalf("unexpected report: %+v", rep)
 	}
 

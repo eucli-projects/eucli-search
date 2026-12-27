@@ -42,6 +42,8 @@
 | [单一事实源基线 (`verify-ssot`)](.dev-tools/cmd/verify-ssot/README.md) | 自动核对根清单版本一致性与单一事实源基线 | 跨清单版本漂移与畸形清单拦截 |
 | [多栈 Lint 配置基线 (`verify-lint-baseline`)](.dev-tools/cmd/verify-lint-baseline/README.md) | 扫描并核对仓库多栈 Lint 配置基线 | 嵌套子项目与配置漂移拦截 |
 | [硬编码超时反模式基线 (`verify-timeout-baseline`)](.dev-tools/cmd/verify-timeout-baseline/README.md) | 全仓扫描非测试源码裸写硬编码超时（`AP-01`） | Go `http.Client.Timeout` 与 `context.WithTimeout` 内联字面量拦截 |
+| [代码不变量静态门禁 (`verify-code-invariants`)](.dev-tools/cmd/verify-code-invariants/README.md) | 零误报 Go AST 结构性缺陷拦截（`INV-01`/`INV-02`） | `time.Duration` 非纳秒 JSON 单位错配与 CLI 双 JSON 输出拦截 |
+| [安全策略双面判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | 高危必拦与正常样本防误杀双面安全策略门禁 | SSRF 守卫（含 TUN Fake-IP 防误杀）、ZipSlip 拦截与全量密钥脱敏 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验测试治理体系自身全部技术栈无关硬规范 | 隔离、原子、Lint/密钥/Git/CI、单文件行数红线与一跳文档 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 真实探针黑盒验证五项隔离与进程树不变量 | 并发、锁/端口冲突、优先级、孙进程清零与零污染 |
 | [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验造数确定性指纹、追加保旧与路径守卫 | 全生命周期与源码树零污染 |
@@ -56,6 +58,5 @@
 | [数据迁移与恢复 (`verify-data-migration`)](.dev-tools/cmd/verify-data-migration/README.md) | 本地持久化跨版本升级、旧版兼容、回滚与局部损坏防护 | 读旧写新配置兼容与损坏快速失败 |
 | [扩展安装与破包拦截 (`verify-extension-install`)](.dev-tools/cmd/verify-extension-install/README.md) | 插件动态安装、更新、SHA-256 校验、ZipSlip 拦截与失败自动回滚 | 已由 `internal/pluginmgr` 覆盖 |
 | [子进程安全与进程树 (`verify-subprocess-safety`)](.dev-tools/cmd/verify-subprocess-safety/README.md) | 可执行插件子进程超时取消与强杀清理 | 已由 `internal/pluginexec` 覆盖 |
-| [安全策略判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | SSRF 私有网段守卫、路径穿越拦截与全量密钥脱敏 | 已由 `internal/localfetch`、`internal/protocol` 与 `internal/redact` 覆盖 |
 | [云端构建缓存互通 (`verify-build-cache`)](.dev-tools/cmd/verify-build-cache/README.md) | 日常 CI 与发版流编译缓存互通核对 | 对应 `.github/workflows/ci.yml` 与 `release.yml` |
 | [路径与文件名函数化归口 (`verify-path-centralization`)](.dev-tools/cmd/verify-path-centralization/README.md) | 配置、冷却、插件与插件数据目录统一由 `internal/datadir` 派生 | 集中收敛，消除硬拼接 |
