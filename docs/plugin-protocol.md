@@ -27,6 +27,11 @@
 - `auth`：鉴权配置声明（`required`、`allowAnonymous`、`envVars`、`configKey`）。
 - `limits`：`defaultMaxResults` 与 `maxResults` 上限。
 
+可选自描述说明书字段（向后兼容旧版插件，强烈建议官方插件全部提供）：
+
+- `options`：插件专属参数元数据数组，每项包含 `name`、`type`（`string` | `int` | `bool` | `enum`）、`scope`（`request` | `config` | `both`，默认 `request`）、可选 `enum`/`default`/`required`/`example` 与 `description`。宿主据此统一渲染 `esearch plugin help <id>` 参数速查表，并在执行前完成定向选项（`--option <id>.<key>=<val>`）类型/枚举快速失败校验。
+- `guide`：随插件包分发的离线实战指南相对路径（通常为 `guide.md`，禁止路径穿越）。宿主自动挂载到 `esearch guide` 目录并通过 `esearch guide plugin:<id>` 与 `esearch plugin guide <id>` 统一呈现。
+
 条件必填字段：
 
 - 当 `kind == "declarative"` 时：同目录必须存在 `spec.json`，禁止声明 `binaries`。

@@ -480,6 +480,7 @@ func buildExecuteRequest(req RunRequest, decision registry.AutoDecision, op stri
 	if resolvedMode == "" {
 		resolvedMode = string(req.Mode)
 	}
+	scopedOpts, _ := protocol.ResolveRequestOptions(m, req.Options)
 	return protocol.ExecuteRequest{
 		Operation:      op,
 		Query:          req.Query,
@@ -501,7 +502,7 @@ func buildExecuteRequest(req RunRequest, decision registry.AutoDecision, op stri
 		Tag:            req.Tag,
 		SearchDepth:    req.SearchDepth,
 		Topic:          req.Topic,
-		Options:        req.Options,
+		Options:        scopedOpts,
 		PluginConfig:   m.ConfigDefaults,
 	}
 }

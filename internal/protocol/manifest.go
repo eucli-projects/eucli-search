@@ -42,6 +42,8 @@ type Manifest struct {
 	Limits           LimitsSpec             `json:"limits"`
 	CostHintUSD      *float64               `json:"costHintUsd,omitempty"`
 	ConfigDefaults   map[string]any         `json:"configDefaults,omitempty"`
+	Options          []OptionSpec           `json:"options,omitempty"`
+	Guide            string                 `json:"guide,omitempty"`
 	Binaries         []BinaryTarget         `json:"binaries,omitempty"`
 	StopTimeoutMs    int                    `json:"stopTimeoutMs,omitempty"`
 	Extra            map[string]interface{} `json:"-"`
@@ -72,6 +74,14 @@ func (m Manifest) Validate() error {
 	}
 	if m.Limits.DefaultMaxResults <= 0 || m.Limits.DefaultMaxResults > m.Limits.MaxResults {
 		return fmt.Errorf("插件 %q 的 limits.defaultMaxResults 必须位于 1..%d", m.ID, m.Limits.MaxResults)
+	}
+	if err := ValidateOptions(m.ID, m.Options); err != nil {
+		return err
+	}
+	if strings.TrimSpace(m.Guide) != "" {
+		if err := ValidateSafeRelativePath(m.Guide); err != nil {
+			return fmt.Errorf("插件 %q 的 guide 路径非法: %w", m.ID, err)
+		}
 	}
 	return validateKindSpecific(m)
 }

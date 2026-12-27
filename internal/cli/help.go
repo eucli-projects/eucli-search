@@ -65,7 +65,7 @@ func printSubcommandHelp(w io.Writer, sub string) error {
   --lang / --zone / --country 语言、区域或国家过滤
   --domain / --tag            垂直领域与能力标签（如 AnySearch）
   --search-depth / --topic    搜索深度与主题（如 Tavily）
-  --option <KEY=VAL>          传递供应商扩展选项（可重复）
+  --option <KEY=VAL>          传递供应商扩展选项（支持 <插件ID>.<键>=<值> 定向防串味，可重复；可用项见 plugin help）
   --include-content           请求并输出较长正文
   --include-answer            请求直接回答（如支持）
   --max-output <CHARS>        最大输出字符预算
@@ -90,13 +90,15 @@ func printSubcommandHelp(w io.Writer, sub string) error {
   %s plugin list
   %s plugin catalog [--source <URL|PATH>]
   %s plugin info <PLUGIN_ID>
+  %s plugin help <PLUGIN_ID>
+  %s plugin guide <PLUGIN_ID>
   %s plugin install <PLUGIN_ID> [--version <VER>] [--source <URL|PATH>] [--dry-run]
   %s plugin update [<PLUGIN_ID>|--all] [--source <URL|PATH>] [--dry-run]
   %s plugin import <ZIP_PATH> [--dry-run]
   %s plugin enable <PLUGIN_ID>
   %s plugin disable <PLUGIN_ID>
   %s plugin remove <PLUGIN_ID>
-`, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
+`, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
 		return nil
 	case "config":
 		_, _ = fmt.Fprintf(w, `%s config - 管理便携配置与供应商凭据
@@ -137,13 +139,14 @@ func printSubcommandHelp(w io.Writer, sub string) error {
 `, identity.BinName, identity.BinName)
 		return nil
 	case "guide":
-		_, _ = fmt.Fprintf(w, `%s guide - 阅读离线内嵌多主题体系指南
+		_, _ = fmt.Fprintf(w, `%s guide - 阅读离线内嵌主程序指南与已安装插件实战指南
 
 用法:
-  %s guide            列出全部内嵌指南主题目录
-  %s guide <主题名>   阅读指定主题全文
-  %s guide all        顺序输出全部指南主题
-`, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
+  %s guide                 列出主程序内嵌指南与全部已安装插件实战指南目录
+  %s guide <主题名>        阅读主程序指定指南主题（overview | usage | protocol）
+  %s guide plugin:<ID>     阅读指定已安装插件的实战指南（等价于 plugin guide <ID>）
+  %s guide all             顺序输出全部主程序内嵌指南主题
+`, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
 		return nil
 	case "version":
 		_, _ = fmt.Fprintf(w, "%s version - 输出来自 version.json 的唯一语义化版本号\n", identity.BinName)

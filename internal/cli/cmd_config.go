@@ -230,9 +230,18 @@ func (a *appContext) cmdConfigProviderSet(rest []string) error {
 		return exitcode.InvalidArg("provider-set 至少需指定 --api-key / --api-key-file / --base-url / --enabled / --option 之一")
 	}
 
-	st, resolved, err := a.openStore()
+	st, mgr, _, resolved, err := a.openRuntime()
 	if err != nil {
 		return err
+	}
+	if len(parsed.extraOptions) > 0 {
+		if inst, gerr := mgr.Get(parsed.pluginID); gerr == nil {
+			validated, verr := protocol.ValidateConfigOptions(inst.Manifest, parsed.extraOptions)
+			if verr != nil {
+				return exitcode.InvalidArg(verr.Error())
+			}
+			parsed.extraOptions = validated
+		}
 	}
 	saved, err := st.Update(store.UpdateRequest{
 		ExpectedVersion: parsed.expectedVer,

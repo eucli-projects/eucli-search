@@ -99,6 +99,9 @@ func (a *appContext) runQueryCommand(rest []string, isExtract bool) error {
 	}
 
 	providers, manifests := buildEnabledProviders(mgr, cfg, installed)
+	if err := protocol.ValidateScopedOptionsForProviders(manifests, parsed.req.Options); err != nil {
+		return exitcode.InvalidArg(err.Error())
+	}
 	redactor := redact.New(cfg.AllSecretValues(manifests)...)
 	localFn := func(ctx context.Context, targetURL string, timeout time.Duration, maxChars int, allowPrivate bool) (protocol.ExtractDocument, error) {
 		return localfetch.Fetch(ctx, localfetch.Request{
