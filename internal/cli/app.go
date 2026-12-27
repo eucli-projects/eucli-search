@@ -82,6 +82,8 @@ func (a *appContext) execute(args []string) error {
 		return a.cmdDoctor(subArgs)
 	case "modes":
 		return a.cmdModes(subArgs)
+	case "strategy":
+		return a.cmdStrategy(subArgs)
 	case "config":
 		return a.cmdConfig(subArgs)
 	case "guide":

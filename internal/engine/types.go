@@ -35,7 +35,10 @@ type RunRequest struct {
 	URL                 string
 	Mode                registry.Mode
 	Strategy            registry.MergeStrategy
+	StrategyPreset      string
 	PinnedProviders     []string
+	PreferredProviders  []string
+	StrictProviders     bool
 	Sources             int
 	MaxResults          int
 	MaxOutputChars      int
@@ -61,12 +64,14 @@ type RunRequest struct {
 
 // RoutingInfo captures the host-stamped routing decision.
 type RoutingInfo struct {
-	RequestedMode   registry.Mode          `json:"requestedMode"`
-	ResolvedMode    registry.Mode          `json:"resolvedMode"`
-	Reason          string                 `json:"reason"`
-	Strategy        registry.MergeStrategy `json:"strategy"`
-	PinnedProviders []string               `json:"pinnedProviders,omitempty"`
-	FreshnessHint   string                 `json:"freshnessHint,omitempty"`
+	RequestedMode     registry.Mode          `json:"requestedMode"`
+	ResolvedMode      registry.Mode          `json:"resolvedMode"`
+	Reason            string                 `json:"reason"`
+	Strategy          registry.MergeStrategy `json:"strategy"`
+	StrategyPreset    string                 `json:"strategyPreset,omitempty"`
+	PinnedProviders   []string               `json:"pinnedProviders,omitempty"`
+	ResolvedProviders []string               `json:"resolvedProviders,omitempty"`
+	FreshnessHint     string                 `json:"freshnessHint,omitempty"`
 }
 
 // AttemptRecord records one concrete upstream attempt (per provider / per API key index).

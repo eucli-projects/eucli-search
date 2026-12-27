@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"eucli-search/internal/dispatch"
 	"eucli-search/internal/exitcode"
 	"eucli-search/internal/ioinput"
 	"eucli-search/internal/protocol"
@@ -83,8 +84,19 @@ func (a *appContext) cmdConfigShow(rest []string) error {
 	_, _ = fmt.Fprintf(a.stdout, "日志级别: %s\n", sanitized.LogLevel)
 	_, _ = fmt.Fprintf(a.stdout, "备注内容: %q\n", sanitized.Note)
 	_, _ = fmt.Fprintf(a.stdout, "插件商店源: %s\n", sanitized.EffectiveRegistrySource())
-	_, _ = fmt.Fprintf(a.stdout, "默认模式: %s | 并发源数: %d | 默认条数: %d | 最大输出字符: %d\n",
-		sanitized.DefaultMode, sanitized.DefaultSources, sanitized.DefaultMaxResults, sanitized.DefaultMaxOutputChars)
+	_, _ = fmt.Fprintf(a.stdout, "默认模式: %s | 默认策略: %s | 并发源数: %d | 默认条数: %d | 最大输出字符: %d\n",
+		sanitized.DefaultMode, displayDefaultStrategy(sanitized.DefaultStrategy), sanitized.DefaultSources, sanitized.DefaultMaxResults, sanitized.DefaultMaxOutputChars)
+	if len(sanitized.Strategies) > 0 {
+		_, _ = fmt.Fprintf(a.stdout, "自定义策略: %d 套（运行 esearch strategy list 查看明细）\n", len(sanitized.Strategies))
+	}
+	if len(sanitized.ModeStrategies) > 0 {
+		modes := sortedKeys(sanitized.ModeStrategies)
+		pairs := make([]string, 0, len(modes))
+		for _, m := range modes {
+			pairs = append(pairs, m+"->"+sanitized.ModeStrategies[m])
+		}
+		_, _ = fmt.Fprintf(a.stdout, "模式策略绑定: %s\n", strings.Join(pairs, ", "))
+	}
 	if len(sanitized.Providers) > 0 {
 		ids := make([]string, 0, len(sanitized.Providers))
 		for id := range sanitized.Providers {
@@ -184,6 +196,9 @@ func (a *appContext) cmdConfigReset(rest []string) error {
 	saved, err := st.Reset(expectedVer, dryRun)
 	if err != nil {
 		return err
+	}
+	if !dryRun {
+		_, _ = dispatch.NewCursorStore(resolved).Clear("")
 	}
 	if a.jsonMode {
 		return a.writeJSON(map[string]any{"dryRun": dryRun, "dataDir": resolved, "config": sanitizeConfigForDisplay(saved)})
@@ -646,6 +661,13 @@ func sanitizeConfigForDisplay(cfg store.Config) store.Config {
 	}
 	out.Providers = masked
 	return out
+}
+
+func displayDefaultStrategy(v string) string {
+	if strings.TrimSpace(v) == "" {
+		return "(按模式默认)"
+	}
+	return v
 }
 
 func parseNonNegInt(raw, flagName string) (int, error) {

@@ -8,28 +8,36 @@ import (
 	"time"
 
 	"eucli-search/internal/cooldown"
+	"eucli-search/internal/dispatch"
 	"eucli-search/internal/pluginexec"
 	"eucli-search/internal/protocol"
 	"eucli-search/internal/redact"
 	"eucli-search/internal/registry"
 )
 
-// Runner orchestrates multi-provider search and extraction with RRF fusion, failover, key rotation, and cooldowns.
+// Runner orchestrates multi-provider search and extraction with RRF fusion, race, round-robin, failover, key rotation, and cooldowns.
 type Runner struct {
 	providers  []Provider
 	cooldowns  *cooldown.Store
+	cursors    *dispatch.CursorStore
 	redactor   *redact.Redactor
 	localFetch LocalFetcher
 }
 
-// NewRunner constructs a search/extract Runner.
+// NewRunner constructs a search/extract Runner without persistent round-robin cursors.
 func NewRunner(providers []Provider, cd *cooldown.Store, redactor *redact.Redactor, localFetch LocalFetcher) *Runner {
+	return NewRunnerWithCursors(providers, cd, nil, redactor, localFetch)
+}
+
+// NewRunnerWithCursors constructs a search/extract Runner with an optional persistent round-robin cursor store.
+func NewRunnerWithCursors(providers []Provider, cd *cooldown.Store, cursors *dispatch.CursorStore, redactor *redact.Redactor, localFetch LocalFetcher) *Runner {
 	if redactor == nil {
 		redactor = redact.New()
 	}
 	return &Runner{
 		providers:  providers,
 		cooldowns:  cd,
+		cursors:    cursors,
 		redactor:   redactor,
 		localFetch: localFetch,
 	}
@@ -63,6 +71,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 			ResolvedMode:    decision.ResolvedMode,
 			Reason:          decision.Reason,
 			Strategy:        strategy,
+			StrategyPreset:  req.StrategyPreset,
 			PinnedProviders: req.PinnedProviders,
 			FreshnessHint:   decision.FreshnessHint,
 		},
@@ -93,17 +102,30 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 
 	eligible, warnings := r.selectEligible(protocol.CapSearch, decision.ResolvedMode, req.PinnedProviders)
 	resp.Warnings = append(resp.Warnings, warnings...)
+	if len(req.PinnedProviders) == 0 && len(req.PreferredProviders) > 0 {
+		var orderWarn []string
+		eligible, orderWarn = orderEligibleProviders(eligible, req.PreferredProviders, req.StrictProviders)
+		resp.Warnings = append(resp.Warnings, orderWarn...)
+	}
 	if len(eligible) == 0 {
-		resp.Warnings = append(resp.Warnings, fmt.Sprintf("当前没有可用于模式 %q 的已安装供应商插件（请先运行 esearch plugin install 或检查密钥与冷却状态）", decision.ResolvedMode))
+		resp.Warnings = append(resp.Warnings, fmt.Sprintf("当前没有可用于模式 %q 的已安装供应商插件（请先运行 esearch plugin install 或检查密钥、冷却与策略白名单）", decision.ResolvedMode))
 		resp.DurationMs = time.Since(started).Milliseconds()
 		return resp
 	}
+	if strategy == registry.StrategyRoundRobin {
+		eligible = r.rotateRoundRobin(eligible, req.StrategyPreset, decision.ResolvedMode, &resp)
+	}
+	resp.Routing.ResolvedProviders = providerIDs(eligible)
 
 	switch strategy {
 	case registry.StrategyFused:
 		r.runFused(runCtx, req, decision, spec, eligible, &resp)
+	case registry.StrategyRace:
+		r.runRace(runCtx, req, decision, spec, eligible, &resp)
 	case registry.StrategySingle:
 		r.runChain(runCtx, req, decision, spec, eligible[:1], true, &resp)
+	case registry.StrategyRoundRobin:
+		r.runChain(runCtx, req, decision, spec, eligible, req.NoTopUp || len(req.PinnedProviders) > 0, &resp)
 	default:
 		r.runChain(runCtx, req, decision, spec, eligible, req.NoTopUp || len(req.PinnedProviders) > 0, &resp)
 	}
@@ -314,7 +336,7 @@ func (r *Runner) runChain(ctx context.Context, req RunRequest, decision registry
 }
 
 func (r *Runner) runExtract(ctx context.Context, req RunRequest, decision registry.AutoDecision, spec registry.ModeSpec, resp *RunResponse) {
-	if len(req.PinnedProviders) == 0 && r.localFetch != nil {
+	if len(req.PinnedProviders) == 0 && !req.StrictProviders && r.localFetch != nil {
 		if r.tryLocalExtract(ctx, req, spec, resp) {
 			return
 		}
@@ -322,6 +344,18 @@ func (r *Runner) runExtract(ctx context.Context, req RunRequest, decision regist
 
 	eligible, warnings := r.selectEligible(protocol.CapExtract, registry.ModeExtract, req.PinnedProviders)
 	resp.Warnings = append(resp.Warnings, warnings...)
+	if len(req.PinnedProviders) == 0 && len(req.PreferredProviders) > 0 {
+		var orderWarn []string
+		eligible, orderWarn = orderEligibleProviders(eligible, req.PreferredProviders, req.StrictProviders)
+		resp.Warnings = append(resp.Warnings, orderWarn...)
+	}
+	if resp.Routing.Strategy == registry.StrategyRoundRobin {
+		eligible = r.rotateRoundRobin(eligible, req.StrategyPreset, registry.ModeExtract, resp)
+	}
+	if resp.Routing.Strategy == registry.StrategySingle && len(eligible) > 1 {
+		eligible = eligible[:1]
+	}
+	resp.Routing.ResolvedProviders = providerIDs(eligible)
 	for _, prov := range eligible {
 		if ctx.Err() != nil {
 			resp.TimedOut = append(resp.TimedOut, prov.Manifest().ID)

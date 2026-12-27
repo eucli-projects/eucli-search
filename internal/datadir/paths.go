@@ -16,6 +16,11 @@ func (r Resolved) CooldownsPath() string {
 	return filepath.Join(r.Path, identity.CooldownsFileName)
 }
 
+// DispatchStatePath returns the canonical O(1) bounded round-robin cursor state path.
+func (r Resolved) DispatchStatePath() string {
+	return filepath.Join(r.Path, identity.DispatchStateFileName)
+}
+
 // PluginsRoot returns the installed plugins root directory.
 func (r Resolved) PluginsRoot() string {
 	return filepath.Join(r.Path, identity.PluginsDirName)

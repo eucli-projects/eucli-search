@@ -19,6 +19,7 @@ func printRootHelp(w io.Writer) {
   search    执行多供应商网络搜索（自动模式路由 / RRF 并发融合 / 顺序降级）
   extract   提取目标网页正文（本地免费直抓优先，支持降级至提取插件）
   plugin    管理供应商插件（list / catalog / info / install / update / remove / enable / disable / import）
+  strategy  管理自定义调度策略、默认策略、模式绑定与轮询游标（list / show / set / remove / default / bind / unbind / cursors）
   config    管理便携配置与供应商凭据（show / set / reset / provider-set / provider-unset）
   cooldown  查看或清理供应商冷却状态（list / clear）
   doctor    检查已安装插件清单、密钥配置与上游连通性（--live）
@@ -57,7 +58,7 @@ func printSubcommandHelp(w io.Writer, sub string) error {
   --query-file <PATH|->       从文件或 stdin 读取查询（避开 Shell 转义）
   -m, --mode <MODE>           auto | general | news | academic | scholar | community | extract | deep
   -p, --providers <IDS>       强制指定供应商列表（逗号分隔，不越权消耗其他引擎）
-  --strategy <KIND>           fused（RRF 并发融合）| chain（顺序降级）| single
+  --strategy <NAME>           内置算法（fused | chain | race | round-robin | single）或自定义策略预设名
   --sources <N>               并发融合使用的引擎数量
   -n, --max-results <N>       返回最大结果条数
   --time-range <RANGE>        时间范围（day | week | month | year）
@@ -99,6 +100,24 @@ func printSubcommandHelp(w io.Writer, sub string) error {
   %s plugin disable <PLUGIN_ID>
   %s plugin remove <PLUGIN_ID>
 `, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
+		return nil
+	case "strategy":
+		_, _ = fmt.Fprintf(w, `%s strategy - 管理自定义调度策略与轮询游标
+
+用法:
+  %s strategy [list]
+  %s strategy show <NAME>
+  %s strategy set <NAME> --algorithm <fused|chain|race|round-robin|single>
+                  [--providers <ID1,ID2,...>] [--strict[=true|false]] [--sources <N>]
+                  [--desc <TEXT>] [--expected-version <N>] [--dry-run]
+  %s strategy remove <NAME> [--force] [--expected-version <N>] [--dry-run]
+  %s strategy default [<NAME> | --clear] [--expected-version <N>] [--dry-run]
+  %s strategy bind <MODE> <NAME> [--expected-version <N>] [--dry-run]
+  %s strategy unbind <MODE> [--expected-version <N>] [--dry-run]
+  %s strategy cursors [--reset [<NAME>]]
+
+完整教程与配置范例请运行: %s guide dispatch
+`, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
 		return nil
 	case "config":
 		_, _ = fmt.Fprintf(w, `%s config - 管理便携配置与供应商凭据
@@ -143,7 +162,7 @@ func printSubcommandHelp(w io.Writer, sub string) error {
 
 用法:
   %s guide                 列出主程序内嵌指南与全部已安装插件实战指南目录
-  %s guide <主题名>        阅读主程序指定指南主题（overview | usage | protocol）
+  %s guide <主题名>        阅读主程序指定指南主题（overview | usage | dispatch | protocol）
   %s guide plugin:<ID>     阅读指定已安装插件的实战指南（等价于 plugin guide <ID>）
   %s guide all             顺序输出全部主程序内嵌指南主题
 `, identity.BinName, identity.BinName, identity.BinName, identity.BinName, identity.BinName)
@@ -152,7 +171,7 @@ func printSubcommandHelp(w io.Writer, sub string) error {
 		_, _ = fmt.Fprintf(w, "%s version - 输出来自 version.json 的唯一语义化版本号\n", identity.BinName)
 		return nil
 	case "help":
-		_, _ = fmt.Fprintf(w, "%s help [search|extract|plugin|config|cooldown|doctor|modes|guide|version|help] - 查看帮助\n", identity.BinName)
+		_, _ = fmt.Fprintf(w, "%s help [search|extract|plugin|strategy|config|cooldown|doctor|modes|guide|version|help] - 查看帮助\n", identity.BinName)
 		return nil
 	default:
 		return exitcode.InvalidArg(fmt.Sprintf("未知帮助主题 %q", sub))

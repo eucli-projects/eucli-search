@@ -20,10 +20,67 @@ const (
 type MergeStrategy string
 
 const (
-	StrategyFused  MergeStrategy = "fused"
-	StrategyChain  MergeStrategy = "chain"
-	StrategySingle MergeStrategy = "single"
+	StrategyFused      MergeStrategy = "fused"
+	StrategyChain      MergeStrategy = "chain"
+	StrategyRace       MergeStrategy = "race"
+	StrategyRoundRobin MergeStrategy = "round-robin"
+	StrategySingle     MergeStrategy = "single"
 )
+
+// StrategySpec describes one authoritative built-in dispatch algorithm.
+type StrategySpec struct {
+	Strategy    MergeStrategy `json:"strategy"`
+	Summary     string        `json:"summary"`
+	WhenToUse   string        `json:"whenToUse"`
+	UsesCursors bool          `json:"usesCursors,omitempty"`
+}
+
+var builtinStrategies = []StrategySpec{
+	{
+		Strategy:  StrategyFused,
+		Summary:   "并发多源 RRF（k=60）融合：同时请求前 N 家引擎并去重重排",
+		WhenToUse: "追求高召回率、交叉印证与全面信息覆盖（通用搜索默认）",
+	},
+	{
+		Strategy:  StrategyChain,
+		Summary:   "顺序链式容灾：按优先级依次尝试，首家成功即收工，失败自动顺延",
+		WhenToUse: "优先消耗主力或低成本引擎，同时保留多引擎容灾兜底",
+	},
+	{
+		Strategy:  StrategyRace,
+		Summary:   "并发竞速首达：同时派发前 N 家引擎，首个返回有效结果后立即取消其余请求",
+		WhenToUse: "对首字节响应延迟极度敏感的实时查询或互动场景",
+	},
+	{
+		Strategy:    StrategyRoundRobin,
+		Summary:     "跨调用轮询均衡：每次调用按持久化游标轮换首位供应商，失败自动链式顺延",
+		WhenToUse:   "希望在多家供应商之间均匀分摊免费额度或避免单家高频限流",
+		UsesCursors: true,
+	},
+	{
+		Strategy:  StrategySingle,
+		Summary:   "单源直出：仅调用首位供应商，成败均不向后续供应商切换",
+		WhenToUse: "精准调试某家供应商效果或严格锁定单源配额消耗",
+	},
+}
+
+// BuiltinStrategies returns all built-in dispatch algorithms in canonical order.
+func BuiltinStrategies() []StrategySpec {
+	out := make([]StrategySpec, len(builtinStrategies))
+	copy(out, builtinStrategies)
+	return out
+}
+
+// IsBuiltinStrategy reports whether raw matches a built-in dispatch algorithm name.
+func IsBuiltinStrategy(raw string) bool {
+	clean := MergeStrategy(strings.ToLower(strings.TrimSpace(raw)))
+	for _, spec := range builtinStrategies {
+		if spec.Strategy == clean {
+			return true
+		}
+	}
+	return false
+}
 
 // Mode represents a canonical search or extraction mode.
 type Mode string
@@ -200,14 +257,14 @@ func ParseMode(raw string) (Mode, error) {
 	return "", fmt.Errorf("未知搜索模式 %q（可选: auto | general | news | academic | scholar | community | extract | deep）", raw)
 }
 
-// ParseStrategy validates an explicit merge strategy flag.
+// ParseStrategy validates an explicit built-in dispatch strategy flag.
 func ParseStrategy(raw string) (MergeStrategy, error) {
 	clean := MergeStrategy(strings.ToLower(strings.TrimSpace(raw)))
 	switch clean {
-	case "", StrategyFused, StrategyChain, StrategySingle:
+	case "", StrategyFused, StrategyChain, StrategyRace, StrategyRoundRobin, StrategySingle:
 		return clean, nil
 	default:
-		return "", fmt.Errorf("未知合并策略 %q（可选: fused | chain | single）", raw)
+		return "", fmt.Errorf("未知内置调度算法 %q（可选: fused | chain | race | round-robin | single）", raw)
 	}
 }
 

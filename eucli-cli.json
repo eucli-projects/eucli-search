@@ -11,6 +11,7 @@
       "docs/README.md",
       "docs/overview.md",
       "docs/usage.md",
+      "docs/dispatch.md",
       "docs/plugin-protocol.md",
       "docs/development.md"
     ]
