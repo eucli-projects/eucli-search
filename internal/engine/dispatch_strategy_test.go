@@ -17,16 +17,18 @@ import (
 
 func TestRaceStrategyReturnsFastestAndCancelsSlow(t *testing.T) {
 	dir := datadir.Resolved{Path: filepath.Join(t.TempDir(), "data"), Source: datadir.SourceFlag, IsOverride: true}
-	var slowCanceled atomic.Bool
+	slowStarted := make(chan struct{})
+	slowCanceled := make(chan struct{})
 
 	slow := &stubProvider{
 		manifest: makeManifest("alpha-slow", []string{protocol.CapSearch}, []string{"general"}, false),
 		fn: func(ctx context.Context, _ protocol.ExecuteRequest) (protocol.ExecuteResult, error) {
+			close(slowStarted)
 			timer := time.NewTimer(5 * time.Second)
 			defer timer.Stop()
 			select {
 			case <-ctx.Done():
-				slowCanceled.Store(true)
+				close(slowCanceled)
 				return protocol.ExecuteResult{}, &protocol.ProviderError{Category: protocol.ErrCatTimeout, Message: "canceled"}
 			case <-timer.C:
 				return protocol.ExecuteResult{Items: []protocol.SearchItem{{Title: "Slow", URL: "https://slow.example"}}}, nil
@@ -35,7 +37,12 @@ func TestRaceStrategyReturnsFastestAndCancelsSlow(t *testing.T) {
 	}
 	fast := &stubProvider{
 		manifest: makeManifest("beta-fast", []string{protocol.CapSearch}, []string{"general"}, false),
-		fn: func(_ context.Context, _ protocol.ExecuteRequest) (protocol.ExecuteResult, error) {
+		fn: func(ctx context.Context, _ protocol.ExecuteRequest) (protocol.ExecuteResult, error) {
+			select {
+			case <-slowStarted:
+			case <-ctx.Done():
+				return protocol.ExecuteResult{}, ctx.Err()
+			}
 			return protocol.ExecuteResult{Items: []protocol.SearchItem{{Title: "Fast Win", URL: "https://fast.example", Snippet: "won"}}}, nil
 		},
 	}
@@ -57,12 +64,11 @@ func TestRaceStrategyReturnsFastestAndCancelsSlow(t *testing.T) {
 	if time.Since(start) > 1500*time.Millisecond {
 		t.Fatalf("race took too long: %v", time.Since(start))
 	}
-	// Give the canceled goroutine a brief moment to observe ctx.Done().
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for !slowCanceled.Load() && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !slowCanceled.Load() {
+	cancelTimer := time.NewTimer(1 * time.Second)
+	defer cancelTimer.Stop()
+	select {
+	case <-slowCanceled:
+	case <-cancelTimer.C:
 		t.Fatalf("expected slow sibling provider context to be canceled immediately after fast winner")
 	}
 }
