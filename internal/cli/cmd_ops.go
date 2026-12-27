@@ -294,13 +294,22 @@ func (a *appContext) cmdModes(rest []string) error {
 	}
 
 	type modeRow struct {
-		registry.ModeSpec
-		Providers []string `json:"providers"`
+		Mode            registry.Mode          `json:"mode"`
+		Input           registry.InputKind     `json:"input"`
+		DefaultMerge    registry.MergeStrategy `json:"defaultMerge"`
+		DefaultSources  int                    `json:"defaultSources"`
+		AttemptBudgetMs int64                  `json:"attemptBudgetMs"`
+		DeadlineMs      int64                  `json:"deadlineMs"`
+		StragglerCapMs  int64                  `json:"stragglerCapMs"`
+		AutoEligible    bool                   `json:"autoEligible"`
+		Description     string                 `json:"description"`
+		WhenToUse       string                 `json:"whenToUse"`
+		Providers       []string               `json:"providers"`
 	}
 	all := registry.AllModes()
 	rows := make([]modeRow, 0, len(all))
 	for _, spec := range all {
-		var matched []string
+		matched := []string{}
 		if spec.Mode == registry.ModeExtract {
 			matched = append(matched, "local-fetch(builtin)")
 		}
@@ -314,7 +323,19 @@ func (a *appContext) cmdModes(rest []string) error {
 				matched = append(matched, inst.Manifest.ID)
 			}
 		}
-		rows = append(rows, modeRow{ModeSpec: spec, Providers: matched})
+		rows = append(rows, modeRow{
+			Mode:            spec.Mode,
+			Input:           spec.Input,
+			DefaultMerge:    spec.DefaultMerge,
+			DefaultSources:  spec.DefaultSources,
+			AttemptBudgetMs: spec.AttemptBudget.Milliseconds(),
+			DeadlineMs:      spec.Deadline.Milliseconds(),
+			StragglerCapMs:  spec.StragglerCap.Milliseconds(),
+			AutoEligible:    spec.AutoEligible,
+			Description:     spec.Description,
+			WhenToUse:       spec.WhenToUse,
+			Providers:       matched,
+		})
 	}
 	if a.jsonMode {
 		return a.writeJSON(map[string]any{"modes": rows})
