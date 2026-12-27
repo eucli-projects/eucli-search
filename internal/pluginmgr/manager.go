@@ -23,14 +23,17 @@ import (
 const (
 	defaultFetchBudget = 30 * time.Second
 	defaultProbeBudget = 8 * time.Second
+	maxGuideFileBytes  = 512 * 1024
 )
 
 // InstalledPlugin represents a verified, activated plugin on disk.
 type InstalledPlugin struct {
-	Manifest protocol.Manifest         `json:"manifest"`
-	Spec     *protocol.DeclarativeSpec `json:"-"`
-	Dir      string                    `json:"dir"`
-	DataDir  string                    `json:"dataDir"`
+	Manifest  protocol.Manifest         `json:"manifest"`
+	Spec      *protocol.DeclarativeSpec `json:"-"`
+	Dir       string                    `json:"dir"`
+	DataDir   string                    `json:"dataDir"`
+	HasGuide  bool                      `json:"hasGuide"`
+	GuidePath string                    `json:"-"`
 }
 
 // InstallRequest describes installing or upgrading one plugin from a static store index.
@@ -110,6 +113,26 @@ func (m *Manager) Get(pluginID string) (InstalledPlugin, error) {
 		return InstalledPlugin{}, exitcode.ConfigErr("PLUGIN_READ_FAILED", err.Error(), err)
 	}
 	return m.loadPluginFromDir(dir, cleanID)
+}
+
+// ReadGuide loads the bundled narrative guide Markdown of an installed plugin.
+func (m *Manager) ReadGuide(pluginID string) (InstalledPlugin, string, error) {
+	inst, err := m.Get(pluginID)
+	if err != nil {
+		return InstalledPlugin{}, "", err
+	}
+	if !inst.HasGuide || inst.GuidePath == "" {
+		return inst, "", exitcode.NotFoundErr("PLUGIN_GUIDE_NOT_FOUND", fmt.Sprintf("插件 %q 未附带离线实战指南", inst.Manifest.ID))
+	}
+	raw, err := os.ReadFile(inst.GuidePath)
+	if err != nil {
+		return inst, "", exitcode.ConfigErr("PLUGIN_GUIDE_READ_FAILED", fmt.Sprintf("读取插件 %q 指南失败: %v", inst.Manifest.ID, err), err)
+	}
+	if len(raw) > maxGuideFileBytes {
+		return inst, "", exitcode.ConfigErr("PLUGIN_GUIDE_TOO_LARGE", fmt.Sprintf("插件 %q 指南体积超过上限", inst.Manifest.ID), nil)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	return inst, strings.TrimSpace(text) + "\n", nil
 }
 
 // ExecutorFor builds a runnable Executor for an installed plugin.
@@ -315,7 +338,33 @@ func (m *Manager) loadPluginFromDir(dir, expectedID string) (InstalledPlugin, er
 		}
 		inst.Spec = &spec
 	}
+	if guideRel := strings.TrimSpace(manifest.Guide); guideRel != "" {
+		guideFull, err := resolvePluginGuidePath(dir, guideRel, manifest.ID)
+		if err != nil {
+			return InstalledPlugin{}, err
+		}
+		inst.HasGuide = true
+		inst.GuidePath = guideFull
+	}
 	return inst, nil
+}
+
+func resolvePluginGuidePath(pluginDir, guideRel, pluginID string) (string, error) {
+	if err := protocol.ValidateSafeRelativePath(guideRel); err != nil {
+		return "", fmt.Errorf("插件 %q 的 guide 路径非法: %w", pluginID, err)
+	}
+	full := filepath.Join(pluginDir, filepath.FromSlash(guideRel))
+	info, err := os.Lstat(full)
+	if err != nil {
+		return "", fmt.Errorf("插件 %q 声明了 guide %q 但文件缺失: %w", pluginID, guideRel, err)
+	}
+	if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("插件 %q 的 guide %q 必须是普通文件", pluginID, guideRel)
+	}
+	if info.Size() == 0 || info.Size() > maxGuideFileBytes {
+		return "", fmt.Errorf("插件 %q 的 guide %q 体积非法（%d 字节）", pluginID, guideRel, info.Size())
+	}
+	return full, nil
 }
 
 func (m *Manager) readSourceBytes(ctx context.Context, source string) ([]byte, error) {

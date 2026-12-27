@@ -24,6 +24,10 @@ func (a *appContext) cmdPlugin(args []string) error {
 		return a.cmdPluginCatalog(rest)
 	case "info":
 		return a.cmdPluginInfo(rest)
+	case "help":
+		return a.cmdPluginHelp(rest)
+	case "guide":
+		return a.cmdPluginGuide(rest)
 	case "install":
 		return a.cmdPluginInstall(rest)
 	case "update":
@@ -179,9 +183,10 @@ func (a *appContext) cmdPluginInfo(rest []string) error {
 	if a.jsonMode {
 		return a.writeJSON(inst)
 	}
-	_, _ = fmt.Fprintf(a.stdout, "ID: %s\n名称: %s\n版本: %s\n类型: %s\n能力: %s\n模式: %s\n目录: %s\n",
+	_, _ = fmt.Fprintf(a.stdout, "ID: %s\n名称: %s\n版本: %s\n类型: %s\n能力: %s\n模式: %s\n专属选项: %d 项（详情运行 esearch plugin help %s）\n实战指南: %v\n目录: %s\n",
 		inst.Manifest.ID, inst.Manifest.Name, inst.Manifest.Version, inst.Manifest.Kind,
-		strings.Join(inst.Manifest.Capabilities, ", "), strings.Join(inst.Manifest.Modes, ", "), inst.Dir)
+		strings.Join(inst.Manifest.Capabilities, ", "), strings.Join(inst.Manifest.Modes, ", "),
+		len(inst.Manifest.Options), inst.Manifest.ID, inst.HasGuide, inst.Dir)
 	return nil
 }
 
