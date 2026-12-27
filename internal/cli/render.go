@@ -13,8 +13,12 @@ func renderRunResponseText(w io.Writer, resp engine.RunResponse, compact bool) {
 		renderExtractText(w, resp)
 		return
 	}
+	stratLabel := string(resp.Routing.Strategy)
+	if resp.Routing.StrategyPreset != "" {
+		stratLabel = fmt.Sprintf("%s/%s", resp.Routing.StrategyPreset, resp.Routing.Strategy)
+	}
 	_, _ = fmt.Fprintf(w, "状态: %s | 模式: %s (%s) | 命中: %d | 耗时: %dms\n",
-		resp.Status, resp.Routing.ResolvedMode, resp.Routing.Strategy, len(resp.Results), resp.DurationMs)
+		resp.Status, resp.Routing.ResolvedMode, stratLabel, len(resp.Results), resp.DurationMs)
 	for _, ans := range resp.Answers {
 		_, _ = fmt.Fprintf(w, "\n[直接回答 · %s]\n%s\n", ans.Provider, ans.Text)
 	}
@@ -57,6 +61,9 @@ func compactRunResponse(resp engine.RunResponse) map[string]any {
 		"status":   resp.Status,
 		"mode":     resp.Routing.ResolvedMode,
 		"strategy": resp.Routing.Strategy,
+	}
+	if resp.Routing.StrategyPreset != "" {
+		out["strategyPreset"] = resp.Routing.StrategyPreset
 	}
 	if resp.Document != nil {
 		out["document"] = map[string]any{

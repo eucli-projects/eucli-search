@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"eucli-search/internal/datadir"
+	"eucli-search/internal/dispatch"
 	"eucli-search/internal/exitcode"
 	"eucli-search/internal/identity"
 	"eucli-search/internal/protocol"
@@ -47,6 +48,8 @@ type Config struct {
 	DefaultMaxResults     int                         `json:"defaultMaxResults,omitempty"`
 	DefaultMaxOutputChars int                         `json:"defaultMaxOutputChars,omitempty"`
 	Providers             map[string]ProviderSettings `json:"providers,omitempty"`
+	Strategies            map[string]dispatch.Profile `json:"strategies,omitempty"`
+	ModeStrategies        map[string]string           `json:"modeStrategies,omitempty"`
 }
 
 // DefaultConfig returns the clean stranger-perspective initial configuration.
@@ -62,6 +65,8 @@ func DefaultConfig() Config {
 		DefaultMaxResults:     DefaultMaxResults,
 		DefaultMaxOutputChars: DefaultMaxOutputChars,
 		Providers:             map[string]ProviderSettings{},
+		Strategies:            map[string]dispatch.Profile{},
+		ModeStrategies:        map[string]string{},
 	}
 }
 
@@ -153,10 +158,8 @@ func (c Config) Validate() error {
 			return err
 		}
 	}
-	if strings.TrimSpace(c.DefaultStrategy) != "" {
-		if _, err := registry.ParseStrategy(c.DefaultStrategy); err != nil {
-			return err
-		}
+	if err := c.validateStrategies(); err != nil {
+		return err
 	}
 	if c.DefaultSources < 0 || c.DefaultMaxResults < 0 || c.DefaultMaxOutputChars < 0 {
 		return fmt.Errorf("默认数值上限不能为负数")
@@ -164,6 +167,40 @@ func (c Config) Validate() error {
 	for id := range c.Providers {
 		if err := protocol.ValidatePluginID(id); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (c Config) validateStrategies() error {
+	for name, prof := range c.Strategies {
+		if err := dispatch.ValidateName(name); err != nil {
+			return err
+		}
+		if err := prof.Validate(); err != nil {
+			return fmt.Errorf("自定义策略 %q 无效: %w", name, err)
+		}
+	}
+	if defStrat := strings.ToLower(strings.TrimSpace(c.DefaultStrategy)); defStrat != "" {
+		if !registry.IsBuiltinStrategy(defStrat) {
+			if _, ok := c.Strategies[defStrat]; !ok {
+				return fmt.Errorf("defaultStrategy 指向不存在的策略 %q（既非内置算法也未在 strategies 中定义）", c.DefaultStrategy)
+			}
+		}
+	}
+	for modeName, stratName := range c.ModeStrategies {
+		m, err := registry.ParseMode(modeName)
+		if err != nil || m == registry.ModeAuto {
+			return fmt.Errorf("modeStrategies 键 %q 非法（仅允许绑定具体模式，禁止绑定 auto）", modeName)
+		}
+		cleanStrat := strings.ToLower(strings.TrimSpace(stratName))
+		if cleanStrat == "" {
+			return fmt.Errorf("模式 %q 绑定的策略名不能为空", modeName)
+		}
+		if !registry.IsBuiltinStrategy(cleanStrat) {
+			if _, ok := c.Strategies[cleanStrat]; !ok {
+				return fmt.Errorf("模式 %q 绑定了不存在的策略 %q", modeName, stratName)
+			}
 		}
 	}
 	return nil
@@ -182,6 +219,8 @@ type UpdateRequest struct {
 	DefaultMaxResults     *int
 	DefaultMaxOutputChars *int
 	MutateProviders       func(map[string]ProviderSettings) error
+	MutateStrategies      func(map[string]dispatch.Profile) error
+	MutateModeStrategies  func(map[string]string) error
 }
 
 // Store manages atomic, lock-serialized reads and writes in a resolved portable data dir.
@@ -232,6 +271,12 @@ func applyReadDefaults(cfg *Config) {
 	}
 	if cfg.Providers == nil {
 		cfg.Providers = map[string]ProviderSettings{}
+	}
+	if cfg.Strategies == nil {
+		cfg.Strategies = map[string]dispatch.Profile{}
+	}
+	if cfg.ModeStrategies == nil {
+		cfg.ModeStrategies = map[string]string{}
 	}
 }
 
@@ -284,6 +329,18 @@ func (s *Store) Reset(expectedVersion *int, dryRun bool) (Config, error) {
 			}
 			return nil
 		},
+		MutateStrategies: func(m map[string]dispatch.Profile) error {
+			for k := range m {
+				delete(m, k)
+			}
+			return nil
+		},
+		MutateModeStrategies: func(m map[string]string) error {
+			for k := range m {
+				delete(m, k)
+			}
+			return nil
+		},
 	})
 }
 
@@ -296,9 +353,21 @@ func applyUpdate(cur Config, req UpdateRequest) (Config, error) {
 	}
 	next := cur
 	next.Providers = cloneProviders(cur.Providers)
+	next.Strategies = cloneStrategies(cur.Strategies)
+	next.ModeStrategies = cloneStringMap(cur.ModeStrategies)
 	applyScalarUpdates(&next, req)
 	if req.MutateProviders != nil {
 		if err := req.MutateProviders(next.Providers); err != nil {
+			return Config{}, err
+		}
+	}
+	if req.MutateStrategies != nil {
+		if err := req.MutateStrategies(next.Strategies); err != nil {
+			return Config{}, err
+		}
+	}
+	if req.MutateModeStrategies != nil {
+		if err := req.MutateModeStrategies(next.ModeStrategies); err != nil {
 			return Config{}, err
 		}
 	}
@@ -354,6 +423,26 @@ func cloneProviders(src map[string]ProviderSettings) map[string]ProviderSettings
 			}
 		}
 		dst[k] = cp
+	}
+	return dst
+}
+
+func cloneStrategies(src map[string]dispatch.Profile) map[string]dispatch.Profile {
+	dst := make(map[string]dispatch.Profile, len(src))
+	for k, v := range src {
+		cp := v
+		if len(v.Providers) > 0 {
+			cp.Providers = append([]string(nil), v.Providers...)
+		}
+		dst[k] = cp
+	}
+	return dst
+}
+
+func cloneStringMap(src map[string]string) map[string]string {
+	dst := make(map[string]string, len(src))
+	for k, v := range src {
+		dst[k] = v
 	}
 	return dst
 }

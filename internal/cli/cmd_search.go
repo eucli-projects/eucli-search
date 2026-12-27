@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"eucli-search/internal/dispatch"
 	"eucli-search/internal/engine"
 	"eucli-search/internal/exitcode"
 	"eucli-search/internal/ioinput"
@@ -48,6 +49,7 @@ type searchCLIArgs struct {
 	queryFileSet   bool
 	queryFilePath  string
 	compact        bool
+	strategyName   string
 	req            engine.RunRequest
 }
 
@@ -85,7 +87,7 @@ func (a *appContext) runQueryCommand(rest []string, isExtract bool) error {
 		return exitcode.InvalidArg(fmt.Sprintf("%s 缺少输入（请传入位置参数、--%s 或 --%s-file）", optName, optName, optName))
 	}
 
-	st, mgr, cd, _, err := a.openRuntime()
+	st, mgr, cd, resolved, err := a.openRuntime()
 	if err != nil {
 		return err
 	}
@@ -124,13 +126,33 @@ func (a *appContext) runQueryCommand(rest []string, isExtract bool) error {
 			}
 		}
 	}
-	if req.Strategy == "" && cfg.DefaultStrategy != "" {
-		if s, serr := registry.ParseStrategy(cfg.DefaultStrategy); serr == nil {
-			req.Strategy = s
-		}
+	routeInput := req.Query
+	if routeInput == "" {
+		routeInput = req.URL
+	}
+	decision := registry.Route(req.Mode, routeInput, req.TimeRange)
+	plan, err := dispatch.ResolvePlan(dispatch.ResolveInput{
+		RequestedStrategy: parsed.strategyName,
+		ResolvedMode:      decision.ResolvedMode,
+		DefaultStrategy:   cfg.DefaultStrategy,
+		ModeStrategies:    cfg.ModeStrategies,
+		Profiles:          cfg.Strategies,
+	})
+	if err != nil {
+		return exitcode.InvalidArg(err.Error())
+	}
+	req.Strategy = plan.Algorithm
+	req.StrategyPreset = plan.PresetName
+	if len(req.PinnedProviders) == 0 {
+		req.PreferredProviders = plan.PreferredProviders
+		req.StrictProviders = plan.Strict
 	}
 	if req.Sources <= 0 {
-		req.Sources = cfg.DefaultSources
+		if plan.Sources > 0 {
+			req.Sources = plan.Sources
+		} else if plan.Algorithm != registry.StrategyRace {
+			req.Sources = cfg.DefaultSources
+		}
 	}
 	if req.MaxResults <= 0 {
 		req.MaxResults = cfg.DefaultMaxResults
@@ -139,7 +161,8 @@ func (a *appContext) runQueryCommand(rest []string, isExtract bool) error {
 		req.MaxOutputChars = cfg.DefaultMaxOutputChars
 	}
 
-	runner := engine.NewRunner(providers, cd, redactor, localFn)
+	cursors := dispatch.NewCursorStore(resolved)
+	runner := engine.NewRunnerWithCursors(providers, cd, cursors, redactor, localFn)
 	resp := runner.Run(context.Background(), req)
 
 	if a.jsonMode {
@@ -260,11 +283,7 @@ func (a *appContext) applySearchFlag(rest []string, idx *int, arg string, isExtr
 		if err != nil {
 			return false, err
 		}
-		s, err := registry.ParseStrategy(raw)
-		if err != nil {
-			return false, exitcode.InvalidArg(err.Error())
-		}
-		out.req.Strategy = s
+		out.strategyName = strings.ToLower(strings.TrimSpace(raw))
 		return false, nil
 	default:
 		return a.applySearchSecondaryFlag(rest, idx, arg, name, inline, hasInline, out)

@@ -20,6 +20,7 @@
 | --- | --- | --- |
 | [体系概览](docs/overview.md) | 独立单体架构边界、零内置供应商原则、权威模式表与核心治理机制（内嵌为 `guide overview`） | 首次接触 `esearch` 或理解整体架构心智时 |
 | [配置、搜索与安全写操作](docs/usage.md) | 便携数据目录、多 Key 配置、双模输出、退出码、文件/`stdin` 通道与乐观锁（内嵌为 `guide usage`） | 调用 CLI、接入 AI Agent 或配置供应商凭据时 |
+| [调度策略体系与自定义编排指南](docs/dispatch.md) | 五种内置派单算法、命名策略预设、供应商顺位/白名单、模式绑定与 O(1) 轮询游标（内嵌为 `guide dispatch`） | 想自定义默认供应商顺位或按场景编排省钱/竞速/轮询策略时 |
 | [双模搜索供应商插件协议（v1）](docs/plugin-protocol.md) | 声明式 `spec.json`、可执行插件 stdio NDJSON 协议与静态索引安装安全契约（内嵌为 `guide protocol`） | 开发、调试或打包外部供应商插件时 |
 | [构建、验证与发布](docs/development.md) | 静态可复现编译、分层验证动作与三平台云端发布流程 | 本地编译、跑全量门禁或准备发版时 |
 

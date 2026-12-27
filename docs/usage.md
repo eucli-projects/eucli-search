@@ -35,3 +35,8 @@
 
 - 配置写入命令支持 `--expected-version <N>` 乐观锁与 `--dry-run` 预演；插件安装/更新支持 `--dry-run` 离线校验与失败自动回滚。
 - 含引号、换行或特殊符号的长查询、URL、备注与密钥均支持 `--query-file`、`--url-file`、`--note-file`、`--api-key-file` 传入文件路径或 `-`（标准输入）。
+
+## 自定义调度策略与默认供应商顺位
+
+- 运行 `esearch strategy list` 查看内置算法与已定义策略；使用 `esearch strategy set <名称> --algorithm <算法> --providers <顺位>` 编排命名策略，并通过 `esearch strategy default <名称>` 设为全局默认或 `esearch strategy bind <模式> <名称>` 绑定到特定模式。
+- 完整原理、四层优先级、配置范例与跨调用轮询游标说明请运行 `esearch guide dispatch`（或翻阅 [调度策略体系与自定义编排指南](dispatch.md)）。
