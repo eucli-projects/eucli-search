@@ -88,26 +88,33 @@ func TestLocalFetchDetectsSPAShellAndTruncatesUTF8Safely(t *testing.T) {
 	}
 }
 
-func TestLiteralPrivateAndResolvedIPGuardSemantics(t *testing.T) {
-	// Literal private / loopback / link-local / local TLD hosts MUST be blocked.
-	for _, blocked := range []string{"localhost", "api.localhost", "printer.local", "service.internal", "intranet", "127.0.0.1", "10.0.0.1", "192.168.1.5", "169.254.169.254", "::1", "fdfe:dcba:9876::12"} {
+func TestSecurityPolicySSRFResolvedIPAndTUNFakeIP(t *testing.T) {
+	// High-risk literal private / loopback / link-local / ULA / intranet hosts MUST be blocked.
+	for _, blocked := range []string{
+		"localhost", "api.localhost", "printer.local", "service.internal", "router.lan", "intranet",
+		"127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.5", "169.254.169.254", "0.0.0.0",
+		"::1", "::", "fc00::1", "fe80::1", "fdfe:dcba:9876::12",
+	} {
 		if err := guardLiteralHost(blocked); err == nil {
 			t.Fatalf("expected literal host %q to be blocked", blocked)
 		}
 	}
-	// Public domain names pass literal check.
-	if err := guardLiteralHost("example.com"); err != nil {
-		t.Fatalf("public domain example.com should pass literal guard: %v", err)
+	// Normal public domains pass literal check.
+	for _, allowed := range []string{"example.com", "go.dev", "api.tavily.com"} {
+		if err := guardLiteralHost(allowed); err != nil {
+			t.Fatalf("public domain %q should pass literal guard: %v", allowed, err)
+		}
 	}
-	// Resolved DNS IPs: loopback & link-local (cloud metadata) MUST still be blocked,
-	// while TUN Fake-IP / ULA (fdfe:dcba:9876::12) for a public domain MUST NOT false-positive.
-	if err := guardResolvedIP("example.com", "127.0.0.1"); err == nil {
-		t.Fatal("DNS rebinding to 127.0.0.1 must be blocked")
+	// Resolved DNS IPs: loopback, link-local (cloud metadata), unspecified, and multicast MUST be blocked.
+	for _, badIP := range []string{"127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1"} {
+		if err := guardResolvedIP("example.com", badIP); err == nil {
+			t.Fatalf("DNS rebinding to %s must be blocked", badIP)
+		}
 	}
-	if err := guardResolvedIP("example.com", "169.254.169.254"); err == nil {
-		t.Fatal("DNS rebinding to cloud metadata 169.254.169.254 must be blocked")
-	}
-	if err := guardResolvedIP("example.com", "fdfe:dcba:9876::12"); err != nil {
-		t.Fatalf("TUN Fake-IP ULA for public domain example.com should be permitted: %v", err)
+	// Normal public IPs and TUN Fake-IP ULA (fdfe:dcba:9876::12) for public domains MUST NOT false-positive.
+	for _, okIP := range []string{"93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946", "fdfe:dcba:9876::12"} {
+		if err := guardResolvedIP("example.com", okIP); err != nil {
+			t.Fatalf("resolved IP %s for public domain example.com should be permitted: %v", okIP, err)
+		}
 	}
 }

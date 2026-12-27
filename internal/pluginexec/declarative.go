@@ -152,7 +152,7 @@ func resolveEffectiveOperation(op protocol.HTTPOperation, req protocol.ExecuteRe
 		pathTpl = ov.Path
 	}
 	if len(ov.QueryParams) > 0 {
-		querySpecs = append(querySpecs, ov.QueryParams...)
+		querySpecs = mergeOverrideQueryParams(querySpecs, ov.QueryParams, req, vars)
 	}
 	for k, v := range ov.BodyFields {
 		if bodyMap == nil {
@@ -164,6 +164,23 @@ func resolveEffectiveOperation(op protocol.HTTPOperation, req protocol.ExecuteRe
 		bodyMap[k] = v
 	}
 	return pathTpl, querySpecs, bodyMap
+}
+
+func mergeOverrideQueryParams(base, overrides []protocol.QueryParamSpec, req protocol.ExecuteRequest, vars map[string]string) []protocol.QueryParamSpec {
+	explicitNames := make(map[string]bool, len(base))
+	for _, qp := range base {
+		if hasExplicitUserOverride(qp.Value, req, vars) {
+			explicitNames[qp.Name] = true
+		}
+	}
+	merged := append([]protocol.QueryParamSpec(nil), base...)
+	for _, ov := range overrides {
+		if explicitNames[ov.Name] {
+			continue
+		}
+		merged = append(merged, ov)
+	}
+	return merged
 }
 
 func hasExplicitUserOverride(tplVal any, req protocol.ExecuteRequest, vars map[string]string) bool {
