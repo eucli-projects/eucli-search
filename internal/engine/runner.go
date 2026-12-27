@@ -84,7 +84,9 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 			resp.URL = strings.TrimSpace(req.Query)
 			resp.Query = ""
 		}
-		r.runExtract(runCtx, req, spec, &resp)
+		req.URL = resp.URL
+		req.Query = ""
+		r.runExtract(runCtx, req, decision, spec, &resp)
 		resp.DurationMs = time.Since(started).Milliseconds()
 		return resp
 	}
@@ -99,11 +101,11 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 
 	switch strategy {
 	case registry.StrategyFused:
-		r.runFused(runCtx, req, spec, eligible, &resp)
+		r.runFused(runCtx, req, decision, spec, eligible, &resp)
 	case registry.StrategySingle:
-		r.runChain(runCtx, req, spec, eligible[:1], true, &resp)
+		r.runChain(runCtx, req, decision, spec, eligible[:1], true, &resp)
 	default:
-		r.runChain(runCtx, req, spec, eligible, req.NoTopUp || len(req.PinnedProviders) > 0, &resp)
+		r.runChain(runCtx, req, decision, spec, eligible, req.NoTopUp || len(req.PinnedProviders) > 0, &resp)
 	}
 
 	applyOutputBudget(&resp, req.MaxOutputChars)
@@ -172,7 +174,7 @@ type providerOutcome struct {
 	ok         bool
 }
 
-func (r *Runner) runFused(ctx context.Context, req RunRequest, spec registry.ModeSpec, eligible []Provider, resp *RunResponse) {
+func (r *Runner) runFused(ctx context.Context, req RunRequest, decision registry.AutoDecision, spec registry.ModeSpec, eligible []Provider, resp *RunResponse) {
 	sources := req.Sources
 	if sources <= 0 {
 		sources = spec.DefaultSources
@@ -199,7 +201,7 @@ func (r *Runner) runFused(ctx context.Context, req RunRequest, spec registry.Mod
 		wg.Add(1)
 		go func(prov Provider) {
 			defer wg.Done()
-			res, attempts, ok := r.callProviderWithRotation(ctx, prov, req, spec, protocol.CapSearch)
+			res, attempts, ok := r.callProviderWithRotation(ctx, prov, req, decision, spec, protocol.CapSearch)
 			outCh <- providerOutcome{providerID: prov.Manifest().ID, result: res, attempts: attempts, ok: ok}
 		}(p)
 	}
@@ -259,7 +261,7 @@ func (r *Runner) runFused(ctx context.Context, req RunRequest, spec registry.Mod
 	}
 }
 
-func (r *Runner) runChain(ctx context.Context, req RunRequest, spec registry.ModeSpec, eligible []Provider, disableTopUp bool, resp *RunResponse) {
+func (r *Runner) runChain(ctx context.Context, req RunRequest, decision registry.AutoDecision, spec registry.ModeSpec, eligible []Provider, disableTopUp bool, resp *RunResponse) {
 	var collected []protocol.SearchItem
 	minTarget := int(float64(req.MaxResults) * topUpMinRatio)
 	succeeded := false
@@ -274,7 +276,7 @@ func (r *Runner) runChain(ctx context.Context, req RunRequest, spec registry.Mod
 		if succeeded {
 			callCtx, cancel = context.WithTimeout(ctx, defaultTopUpBudget)
 		}
-		res, attempts, ok := r.callProviderWithRotation(callCtx, prov, req, spec, protocol.CapSearch)
+		res, attempts, ok := r.callProviderWithRotation(callCtx, prov, req, decision, spec, protocol.CapSearch)
 		if cancel != nil {
 			cancel()
 		}
@@ -311,7 +313,7 @@ func (r *Runner) runChain(ctx context.Context, req RunRequest, spec registry.Mod
 	}
 }
 
-func (r *Runner) runExtract(ctx context.Context, req RunRequest, spec registry.ModeSpec, resp *RunResponse) {
+func (r *Runner) runExtract(ctx context.Context, req RunRequest, decision registry.AutoDecision, spec registry.ModeSpec, resp *RunResponse) {
 	if len(req.PinnedProviders) == 0 && r.localFetch != nil {
 		if r.tryLocalExtract(ctx, req, spec, resp) {
 			return
@@ -325,10 +327,11 @@ func (r *Runner) runExtract(ctx context.Context, req RunRequest, spec registry.M
 			resp.TimedOut = append(resp.TimedOut, prov.Manifest().ID)
 			break
 		}
-		res, attempts, ok := r.callProviderWithRotation(ctx, prov, req, spec, protocol.CapExtract)
+		res, attempts, ok := r.callProviderWithRotation(ctx, prov, req, decision, spec, protocol.CapExtract)
 		resp.Attempts = append(resp.Attempts, attempts...)
 		accumulateCosts(resp, attempts)
 		if ok && res.Document != nil && strings.TrimSpace(res.Document.Content) != "" {
+			applyDocumentBudget(res.Document, req.MaxOutputChars)
 			resp.Document = res.Document
 			resp.Status = StatusOK
 			resp.Truncated = res.Document.Truncated
@@ -389,7 +392,7 @@ func localExtractFailReason(err error, doc protocol.ExtractDocument, redactor *r
 	return "本地提取正文为空"
 }
 
-func (r *Runner) callProviderWithRotation(ctx context.Context, prov Provider, req RunRequest, spec registry.ModeSpec, op string) (protocol.ExecuteResult, []AttemptRecord, bool) {
+func (r *Runner) callProviderWithRotation(ctx context.Context, prov Provider, req RunRequest, decision registry.AutoDecision, spec registry.ModeSpec, op string) (protocol.ExecuteResult, []AttemptRecord, bool) {
 	m := prov.Manifest()
 	keys := prov.Keys()
 	keyed := len(keys) > 0
@@ -418,7 +421,7 @@ func (r *Runner) callProviderWithRotation(ctx context.Context, prov Provider, re
 			break
 		}
 		started := time.Now()
-		execReq := buildExecuteRequest(req, op, m, prov.BaseURL(), key, maxRes, attemptBudget)
+		execReq := buildExecuteRequest(req, decision, op, m, prov.BaseURL(), key, maxRes, attemptBudget)
 		res, err := prov.Execute(ctx, execReq)
 		dur := time.Since(started).Milliseconds()
 
@@ -468,16 +471,20 @@ func (r *Runner) callProviderWithRotation(ctx context.Context, prov Provider, re
 	return protocol.ExecuteResult{}, attempts, false
 }
 
-func buildExecuteRequest(req RunRequest, op string, m protocol.Manifest, baseURL, apiKey string, maxRes int, budget time.Duration) protocol.ExecuteRequest {
+func buildExecuteRequest(req RunRequest, decision registry.AutoDecision, op string, m protocol.Manifest, baseURL, apiKey string, maxRes int, budget time.Duration) protocol.ExecuteRequest {
 	timeRange := req.TimeRange
-	if timeRange == "" && req.Mode == registry.ModeAuto {
-		timeRange = registry.Route(req.Mode, req.Query, "").FreshnessHint
+	if timeRange == "" && req.StartDate == "" && req.EndDate == "" && decision.RequestedMode == registry.ModeAuto {
+		timeRange = decision.FreshnessHint
+	}
+	resolvedMode := string(decision.ResolvedMode)
+	if resolvedMode == "" {
+		resolvedMode = string(req.Mode)
 	}
 	return protocol.ExecuteRequest{
 		Operation:      op,
 		Query:          req.Query,
 		URL:            req.URL,
-		Mode:           string(req.Mode),
+		Mode:           resolvedMode,
 		MaxResults:     maxRes,
 		TimeoutMs:      budget.Milliseconds(),
 		APIKey:         apiKey,
@@ -497,6 +504,18 @@ func buildExecuteRequest(req RunRequest, op string, m protocol.Manifest, baseURL
 		Options:        req.Options,
 		PluginConfig:   m.ConfigDefaults,
 	}
+}
+
+func applyDocumentBudget(doc *protocol.ExtractDocument, maxChars int) {
+	if doc == nil || maxChars <= 0 {
+		return
+	}
+	runes := []rune(doc.Content)
+	if len(runes) <= maxChars {
+		return
+	}
+	doc.Content = string(runes[:maxChars])
+	doc.Truncated = true
 }
 
 func stampSource(providerID string, items []protocol.SearchItem) []protocol.SearchItem {

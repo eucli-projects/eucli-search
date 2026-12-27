@@ -113,7 +113,7 @@ func (d *Declarative) buildRequest(ctx context.Context, op protocol.HTTPOperatio
 		return nil, err
 	}
 	vars := buildTemplateVars(req, cleanBase)
-	pathTpl, querySpecs, bodyMap := resolveEffectiveOperation(op, req.Mode)
+	pathTpl, querySpecs, bodyMap := resolveEffectiveOperation(op, req, vars)
 
 	targetURL, err := buildRequestURL(cleanBase, pathTpl, querySpecs, op.AuthQueryParam, req.APIKey, vars)
 	if err != nil {
@@ -140,11 +140,11 @@ func (d *Declarative) buildRequest(ctx context.Context, op protocol.HTTPOperatio
 	return httpReq, nil
 }
 
-func resolveEffectiveOperation(op protocol.HTTPOperation, mode string) (string, []protocol.QueryParamSpec, map[string]any) {
+func resolveEffectiveOperation(op protocol.HTTPOperation, req protocol.ExecuteRequest, vars map[string]string) (string, []protocol.QueryParamSpec, map[string]any) {
 	pathTpl := op.Path
 	querySpecs := append([]protocol.QueryParamSpec(nil), op.QueryParams...)
 	bodyMap := cloneMap(op.BodyTemplate)
-	ov, ok := op.ModeOverrides[strings.ToLower(strings.TrimSpace(mode))]
+	ov, ok := op.ModeOverrides[strings.ToLower(strings.TrimSpace(req.Mode))]
 	if !ok {
 		return pathTpl, querySpecs, bodyMap
 	}
@@ -158,9 +158,31 @@ func resolveEffectiveOperation(op protocol.HTTPOperation, mode string) (string, 
 		if bodyMap == nil {
 			bodyMap = map[string]any{}
 		}
+		if existing, exists := bodyMap[k]; exists && hasExplicitUserOverride(existing, req, vars) {
+			continue
+		}
 		bodyMap[k] = v
 	}
 	return pathTpl, querySpecs, bodyMap
+}
+
+func hasExplicitUserOverride(tplVal any, req protocol.ExecuteRequest, vars map[string]string) bool {
+	s, ok := tplVal.(string)
+	if !ok {
+		return false
+	}
+	isPlaceholder := strings.HasPrefix(s, "$option:") || (strings.Contains(s, "{") && strings.Contains(s, "}"))
+	if !isPlaceholder {
+		return false
+	}
+	val, keep := expandBodyString(s, req, vars)
+	if !keep {
+		return false
+	}
+	if str, isStr := val.(string); isStr {
+		return strings.TrimSpace(str) != ""
+	}
+	return val != nil
 }
 
 func buildRequestURL(cleanBase, pathTpl string, querySpecs []protocol.QueryParamSpec, authQueryParam, apiKey string, vars map[string]string) (string, error) {

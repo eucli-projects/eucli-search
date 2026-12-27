@@ -292,3 +292,93 @@ func TestExecutableExecutorHandshakeSearchAndProtocolRejection(t *testing.T) {
 		t.Fatal("protocol version mismatch must fail probe")
 	}
 }
+
+func TestDeclarativeExplicitFlagOverridesModeOverrideWhileStaticDefaultYields(t *testing.T) {
+	var seenBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenBody = nil
+		_ = json.NewDecoder(r.Body).Decode(&seenBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[{"title":"ok","url":"https://example.com","snippet":"s"}]}`))
+	}))
+	defer srv.Close()
+
+	manifest := protocol.Manifest{
+		ProtocolVersion: protocol.VersionV1,
+		ID:              "mock-override",
+		Name:            "Mock Override",
+		Version:         "1.0.0",
+		Kind:            protocol.KindDeclarative,
+		Capabilities:    []string{protocol.CapSearch},
+		Modes:           []string{"general", "news", "deep"},
+		Limits:          protocol.LimitsSpec{DefaultMaxResults: 5, MaxResults: 20},
+	}
+	spec := protocol.DeclarativeSpec{
+		BaseURL: srv.URL,
+		Operations: map[string]protocol.HTTPOperation{
+			protocol.CapSearch: {
+				Method: http.MethodPost,
+				Path:   "/search",
+				BodyTemplate: map[string]any{
+					"query":        "{query}",
+					"topic":        "{topic}",
+					"search_depth": "{searchDepth}",
+					"type":         "auto",
+				},
+				ModeOverrides: map[string]protocol.ModeOverride{
+					"news": {
+						BodyFields: map[string]any{
+							"topic": "news",
+							"type":  "fresh",
+						},
+					},
+					"deep": {
+						BodyFields: map[string]any{
+							"search_depth": "advanced",
+						},
+					},
+				},
+				Response: protocol.ResponseSpec{
+					ItemsPath: []string{"results"},
+					Fields: protocol.FieldMapping{
+						Title:   []string{"title"},
+						URL:     []string{"url"},
+						Snippet: []string{"snippet"},
+					},
+				},
+			},
+		},
+	}
+
+	exec := NewDeclarative(manifest, spec, srv.Client())
+
+	// Case 1: no explicit --topic -> modeOverride sets topic=news AND overrides static default type=fresh.
+	if _, err := exec.Execute(context.Background(), protocol.ExecuteRequest{
+		Operation: protocol.CapSearch, Query: "earnings", Mode: "news", MaxResults: 3, TimeoutMs: 5000,
+	}); err != nil {
+		t.Fatalf("case 1 failed: %v", err)
+	}
+	if seenBody["topic"] != "news" || seenBody["type"] != "fresh" {
+		t.Fatalf("expected modeOverride defaults topic=news & type=fresh, got %+v", seenBody)
+	}
+
+	// Case 2: explicit --topic finance in news mode -> explicit CLI flag MUST win over modeOverride, while static default type still yields.
+	if _, err := exec.Execute(context.Background(), protocol.ExecuteRequest{
+		Operation: protocol.CapSearch, Query: "earnings", Mode: "news", Topic: "finance", MaxResults: 3, TimeoutMs: 5000,
+	}); err != nil {
+		t.Fatalf("case 2 failed: %v", err)
+	}
+	if seenBody["topic"] != "finance" || seenBody["type"] != "fresh" {
+		t.Fatalf("explicit topic=finance must override modeOverride while static type yields, got %+v", seenBody)
+	}
+
+	// Case 3: explicit --search-depth basic in deep mode -> explicit CLI flag MUST win.
+	if _, err := exec.Execute(context.Background(), protocol.ExecuteRequest{
+		Operation: protocol.CapSearch, Query: "deep topic", Mode: "deep", SearchDepth: "basic", MaxResults: 3, TimeoutMs: 5000,
+	}); err != nil {
+		t.Fatalf("case 3 failed: %v", err)
+	}
+	if seenBody["search_depth"] != "basic" {
+		t.Fatalf("explicit search_depth=basic must override modeOverride advanced, got %+v", seenBody)
+	}
+}

@@ -282,3 +282,18 @@ func TestContractFlagSafetyEdgeCases(t *testing.T) {
 		t.Fatalf("expected exit 0 for `help help`, got %d", code)
 	}
 }
+
+func TestContractSearchUnavailableEmitsSingleValidJSONEnvelope(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "empty-plugins-data")
+	code, out, _ := runCLI([]string{"--data-dir", dataDir, "--json", "search", "hello world"}, "")
+	if code != exitcode.SourceFailed {
+		t.Fatalf("expected exit %d when no provider available, got %d (%s)", exitcode.SourceFailed, code, out)
+	}
+	var env jsonEnvelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("unavailable search in --json mode MUST emit exactly one valid JSON object, got err=%v raw:\n%s", err, out)
+	}
+	if env.OK || env.Error == nil || env.Error.Code != "ALL_PROVIDERS_UNAVAILABLE" {
+		t.Fatalf("expected ok=false with ALL_PROVIDERS_UNAVAILABLE, got %+v", env)
+	}
+}

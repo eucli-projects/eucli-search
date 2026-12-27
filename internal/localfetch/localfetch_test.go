@@ -87,3 +87,27 @@ func TestLocalFetchDetectsSPAShellAndTruncatesUTF8Safely(t *testing.T) {
 		t.Fatalf("expected UTF-8 safe truncation <= 20 runes, got truncated=%v len=%d", truncDoc.Truncated, len([]rune(truncDoc.Content)))
 	}
 }
+
+func TestLiteralPrivateAndResolvedIPGuardSemantics(t *testing.T) {
+	// Literal private / loopback / link-local / local TLD hosts MUST be blocked.
+	for _, blocked := range []string{"localhost", "api.localhost", "printer.local", "service.internal", "intranet", "127.0.0.1", "10.0.0.1", "192.168.1.5", "169.254.169.254", "::1", "fdfe:dcba:9876::12"} {
+		if err := guardLiteralHost(blocked); err == nil {
+			t.Fatalf("expected literal host %q to be blocked", blocked)
+		}
+	}
+	// Public domain names pass literal check.
+	if err := guardLiteralHost("example.com"); err != nil {
+		t.Fatalf("public domain example.com should pass literal guard: %v", err)
+	}
+	// Resolved DNS IPs: loopback & link-local (cloud metadata) MUST still be blocked,
+	// while TUN Fake-IP / ULA (fdfe:dcba:9876::12) for a public domain MUST NOT false-positive.
+	if err := guardResolvedIP("example.com", "127.0.0.1"); err == nil {
+		t.Fatal("DNS rebinding to 127.0.0.1 must be blocked")
+	}
+	if err := guardResolvedIP("example.com", "169.254.169.254"); err == nil {
+		t.Fatal("DNS rebinding to cloud metadata 169.254.169.254 must be blocked")
+	}
+	if err := guardResolvedIP("example.com", "fdfe:dcba:9876::12"); err != nil {
+		t.Fatalf("TUN Fake-IP ULA for public domain example.com should be permitted: %v", err)
+	}
+}
