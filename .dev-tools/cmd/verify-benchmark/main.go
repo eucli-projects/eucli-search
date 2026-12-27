@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"eucli-cli-base-devtools/common/actionrunner"
-	"eucli-cli-base-devtools/common/localinst"
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/actionrunner"
+	"eucli-search-devtools/common/localinst"
+	"eucli-search-devtools/common/toolutil"
 )
 
 const (

@@ -1,4 +1,4 @@
-package eucliclibase
+package euclisearch
 
 import (
 	"embed"

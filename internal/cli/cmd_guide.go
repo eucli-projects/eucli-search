@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"eucli-cli-base/internal/exitcode"
-	"eucli-cli-base/internal/guide"
+	"eucli-search/internal/exitcode"
+	"eucli-search/internal/guide"
 )
 
 func (a *appContext) cmdGuide(args []string) error {

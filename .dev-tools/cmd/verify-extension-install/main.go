@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 var spec = toolutil.PlaceholderSpec{

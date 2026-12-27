@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 const maxFixtureBinaryBytes = 2 * 1024 * 1024

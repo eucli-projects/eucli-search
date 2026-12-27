@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 var (

@@ -39,7 +39,7 @@ linters:
           files:
             - "$all"
           deny:
-            - pkg: "eucli-cli-base-devtools"
+            - pkg: "eucli-search-devtools"
               desc: "产品源码禁止导入 .dev-tools 开发治理模块"
     forbidigo:
       forbid:

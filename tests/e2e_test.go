@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	eucliclibase "eucli-cli-base"
-	"eucli-cli-base/internal/identity"
+	euclisearch "eucli-search"
+	"eucli-search/internal/identity"
 )
 
 func buildBinaryForE2E(t *testing.T) string {
@@ -42,7 +42,7 @@ func TestE2EPortableZeroCWDPollutionAndStdin(t *testing.T) {
 	vCmd := exec.Command(binPath, "--version")
 	vCmd.Dir = emptyCWD
 	vOut, err := vCmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(vOut), eucliclibase.Version()) {
+	if err != nil || !strings.Contains(string(vOut), euclisearch.Version()) {
 		t.Fatalf("--version failed: err=%v out=%q", err, string(vOut))
 	}
 

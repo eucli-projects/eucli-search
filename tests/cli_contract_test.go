@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	eucliclibase "eucli-cli-base"
-	"eucli-cli-base/internal/cli"
-	"eucli-cli-base/internal/exitcode"
-	"eucli-cli-base/internal/identity"
+	euclisearch "eucli-search"
+	"eucli-search/internal/cli"
+	"eucli-search/internal/exitcode"
+	"eucli-search/internal/identity"
 )
 
 var semverThreeSegRe = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
@@ -33,7 +33,7 @@ func runCLI(args []string, stdin string) (int, string, string) {
 }
 
 func TestContractVersionAndReleaseManifestSync(t *testing.T) {
-	ver := eucliclibase.Version()
+	ver := euclisearch.Version()
 	if !semverThreeSegRe.MatchString(ver) {
 		t.Fatalf("version.json must hold a valid 3-segment semver, got %q", ver)
 	}

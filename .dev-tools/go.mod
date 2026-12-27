@@ -1,3 +1,3 @@
-module eucli-cli-base-devtools
+module eucli-search-devtools
 
 go 1.24

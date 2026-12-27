@@ -1,17 +1,17 @@
 {
-  "id": "eucli-cli-base",
-  "name": "eucli-cli-base",
-  "description": "Standalone pure-stdlib Go CLI reference template with portable data dir, dual text/JSON output, semantic exit codes, offline embedded guide, and optimistic-lock writes (eucli-cli)",
+  "id": "eucli-search",
+  "name": "eucli-search",
+  "description": "Plugin-extensible multi-provider AI web search CLI with mode routing, RRF fusion, failover, key rotation, cooldowns, and portable configuration (esearch)",
   "versionSource": "version.json",
   "package": {
-    "windowsExecutable": "eucli-cli.exe",
-    "linuxExecutable": "eucli-cli",
+    "windowsExecutable": "esearch.exe",
+    "linuxExecutable": "esearch",
     "include": [
       "README.md",
       "docs/README.md",
       "docs/overview.md",
       "docs/usage.md",
-      "docs/template-guide.md",
+      "docs/plugin-protocol.md",
       "docs/development.md"
     ]
   },

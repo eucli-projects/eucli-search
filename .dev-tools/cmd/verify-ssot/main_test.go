@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"eucli-cli-base-devtools/common/toolutil"
+	"eucli-search-devtools/common/toolutil"
 )
 
 func writeTestFile(t *testing.T, root, rel, content string) {
